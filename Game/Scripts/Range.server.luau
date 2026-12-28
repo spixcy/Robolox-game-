@@ -2,6 +2,7 @@ local Players=game:GetService("Players")
 local R=game.ReplicatedStorage.Starfall
 local Rules=require(R.Rules)
 local Progress=require(script.Parent.Progress)
+local Platform=require(script.Parent.Platform)
 local spirit=require(R.Spirit)
 local lens=require(R.Lens)
 local world=workspace.Starfall
@@ -45,6 +46,11 @@ local function equip(player)
  local torso=char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
  if not torso then return end
  if char:FindFirstChild("Starcaster") then char.Starcaster:Destroy() end
+ local hand=char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+ if profiles[player].anchor and hand then
+  lens(char,hand.CFrame*CFrame.new(0,.6,-.48)*CFrame.Angles(0,math.pi/2,0),profiles[player].data.level,hand)
+  return
+ end
  lens(char,torso.CFrame*CFrame.new(0,0,.94)*CFrame.Angles(0,0,.8),profiles[player].data.level,torso)
 end
 local function join(player)
@@ -77,9 +83,18 @@ local function active(player)
  local root=c and c:FindFirstChild("HumanoidRootPart")
  if hum and hum.Health>0 and root and (root.Position-Vector3.new(0,4,32)).Magnitude<95 then return root end
 end
+local elapsed=0
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+ elapsed+=dt
+ if elapsed<.04 then return end
+ elapsed=0
+ for player,p in profiles do
+  Platform.step(player,p,active(player),equip)
+ end
+end)
 local function train(player)
  local p=profiles[player]
- if not p or os.clock()<p.train or not active(player) then return end
+ if not p or p.anchor or os.clock()<p.train or not active(player) then return end
  p.train=os.clock()+.55
  send(player,Progress.train(p.data))
 end
@@ -93,25 +108,32 @@ for _,prompt in world.LaunchDeck:GetDescendants() do
   end)
  end
 end
-R.Action.OnServerEvent:Connect(function(player,action,arg)
+R.Action.OnServerEvent:Connect(function(player,action,arg,stamp)
  local p=profiles[player]
- if not p or os.clock()<p.last then return end
+ if not p then return end
+ if action=="Exit" and p.anchor then Platform.leave(player,p) equip(player) return end
+ if os.clock()<p.last then return end
  p.last=os.clock()+.07
  local data=p.data
- if action=="Sync" then send(player) return end
+ if action=="Sync" then p.ready=true send(player) return end
+ if p.anchor and action~="Fire" then return end
  if not active(player) then return end
  if action=="Train" then train(player)
  elseif action=="Fire" then
-  if os.clock()<p.fire then return end
+  if not p.anchor or p.anchor~=active(player) or not p.anchor.Anchored or not Platform.inside(p.anchor.Position) or os.clock()<p.fire then return end
   p.fire=os.clock()+.65
   local now=workspace:GetServerTimeNow()
-  local id=Rules.trace(arg,now,respawns,data.level)
+  if type(stamp)~="number" or not (stamp>=now-.5 and stamp<=now+.1) then return end
+  local rewind=math.min(.2,player:GetNetworkPing()+.07)
+  local id=Rules.trace(arg,math.clamp(stamp,now-rewind,now),respawns,data.level)
+  data.attempts=(data.attempts or 0)+1
   if not id then send(player,"Missed • aim at a spirit") return end
   if Rules.depth[id]>data.range then send(player,"Out of range • train to reach "..Rules.depth[id]) return end
   local required=math.ceil(id/4)
   if required>data.level then send(player,"Upgrade to "..Rules.gear[required].." gear") return end
   respawns[id]=now+4
   R:SetAttribute("Return"..id,respawns[id])
+  R.Menu:FireAllClients("Trail",player,Rules.position(id,now))
   local hero,coins=Progress.catch(data,id)
   plot(player)
   send(player,"Capture",hero,coins)

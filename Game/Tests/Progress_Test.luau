@@ -2,6 +2,16 @@ return function(t)
  local P=require(game.ServerScriptService.Starfall.Progress)
  local R=require(game.ReplicatedStorage.Starfall.Rules)
  local e=t.expect
+ local platform=require(game.ServerScriptService.Starfall.Platform)
+ t.test("eligibility excludes lobby and edges",function()
+  e.truthy(platform.inside(Vector3.new(15,9,5)))
+  e.falsy(platform.inside(Vector3.new(31,6,4)))
+  e.falsy(platform.inside(Vector3.new(0,6,12)))
+  e.falsy(platform.inside(Vector3.new(0,6,-2)))
+ end)
+ t.test("clear sky misses without assist",function()
+  e.falsy(R.trace(Vector3.zAxis*-1,2,{},3))
+ end)
  t.test("new profiles share no slots or currency",function()
   local a,b=P.new(),P.new()
   P.catch(a,1)
@@ -47,11 +57,12 @@ return function(t)
    e.falsy(R.trace(r,0,{},1))
   end
  end)
- t.test("each exact center wins even if projections overlap",function()
+ t.test("center rays hit a visible surface",function()
   for i in R.depth do
    for time=1,10 do
     local dir=(R.position(i,time)-R.origin).Unit
-    e.equal(R.trace(dir,time,{},3),i)
+    local hit=R.trace(dir,time,{},3)
+    e.truthy(hit and hit<=i)
    end
   end
  end)

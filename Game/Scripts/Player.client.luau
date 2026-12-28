@@ -9,7 +9,7 @@ gui.DisplayOrder=2
 gui.ResetOnSpawn=false
 gui.Parent=pl:WaitForChild("PlayerGui")
 local ui=require(R:WaitForChild("Interface")).build(gui,Rules,require(R.Spirit))
-local parade=require(R.Parade)()
+require(R.Parade)()
 local burst=require(R.Burst)
 local play=require(R.Effects)(gui)
 local limit=Instance.new("Part")
@@ -25,7 +25,7 @@ limit.Transparency=.15
 limit.Parent=workspace
 local muted=false
 local mode="Home"
-local zoom=1
+local modeChanged
 local data
 local serial=0
 local function message(str)
@@ -42,7 +42,7 @@ local function refresh()
  ui.rate.Text="Garden   +"..Rules.rate(data).." coins/s"
  ui.range.Text="◎   "..data.range.." studs"
  ui.gear.Text=Rules.gear[data.level].."   /   Tier "..data.level
- ui.hint.Text=data.shots==0 and "Aim and catch your first spirit" or
+ ui.hint.Text=data.shots==0 and "Walk to the golden firing line" or
   (data.level<3 and "Next gear   •   "..Rules.cost[data.level].." coins" or "Garden   •   "..#data.slots.." / 3 stands")
  ui.status.Text=string.upper(Rules.gear[data.level]).."   /   "..data.range.." STUDS"
  ui.buy.Text=Rules.cost[data.level] and "Upgrade  •  "..Rules.cost[data.level].." coins" or "All gear unlocked"
@@ -69,30 +69,9 @@ local function setMode(nextMode)
  ui.roster.Visible=mode=="Roster"
  ui.heading.Text=mode=="Gear" and "STARCASTER   /   GEAR" or "SPIRIT ROSTER"
  ui.reward.Visible=mode=="Reward"
- if mode=="Scope" then
-  cam.CameraType=Enum.CameraType.Scriptable
-  cam.FieldOfView=({44,26,15})[zoom]
-  cam.CFrame=CFrame.lookAt(Rules.origin,Vector3.new(0,3,-({52,104,173})[zoom]))
-  cam.Focus=cam.CFrame*CFrame.new(0,0,-65)
-  ui.zoom.Text="Zoom   "..zoom.."×"
- elseif (old=="Scope" or old=="Reward") and mode=="Home" then
-  cam.FieldOfView=70
-  cam.CameraType=Enum.CameraType.Custom
-  local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
-  if root then cam.CFrame=CFrame.lookAt(root.Position+Vector3.new(0,6,13),root.Position) end
- end
+ modeChanged(mode)
 end
-local function aim()
- if mode=="Home" then zoom=1 setMode("Scope") end
-end
-local function leave()
- if mode~="Home" then setMode("Home") end
-end
-ui.aim.Activated:Connect(aim)
-ui.quit.Activated:Connect(leave)
-ui.close.Activated:Connect(leave)
-ui.dismiss.Activated:Connect(function() setMode("Scope") end)
-ui.zoom.Activated:Connect(function() zoom=zoom%3+1 setMode("Scope") end)
+modeChanged=require(R.Scope)(ui,pl,function() return mode end,setMode,function(n) if not muted then play(n) end end,function() return data and data.sensitivity or 1 end)
 ui.mute.Activated:Connect(function()
  muted=not muted
  ui.mute.Text=muted and "SFX   OFF" or "SFX   ON"
@@ -106,50 +85,21 @@ end
 ui.best.Activated:Connect(function() R.Action:FireServer("Best") end)
 ui.buy.Activated:Connect(function() R.Action:FireServer("Buy") end)
 ui.Train.Activated:Connect(function() R.Action:FireServer("Train") end)
-local last=0
-local function shoot(ray)
- if mode~="Scope" or os.clock()-last<.7 then return end
- last=os.clock()
- if not muted then play("Pulse") end
- R.Action:FireServer("Fire",ray)
-end
-ui.tap.Activated:Connect(function(input)
- local pos=input.Position
- local relative=Vector2.new(pos.X,pos.Y)-ui.tap.AbsolutePosition
- if (relative-cam.ViewportSize/2).Magnitude>math.min(cam.ViewportSize.X,cam.ViewportSize.Y)*.5 then return end
- shoot(cam:ViewportPointToRay(relative.X,relative.Y).Direction.Unit)
-end)
-local function fire()
- if not data or mode~="Scope" then return end
- local best,dir=0,cam.CFrame.LookVector
- for id,m in parade do
-  if m.Parent and Rules.depth[id]<=data.range and id<=data.level*4 then
-   local delta=(m:GetPivot().Position-Rules.origin).Unit
-   local score=delta:Dot(cam.CFrame.LookVector)
-   if score>best and score>math.cos(math.rad(cam.FieldOfView*.48)) then
-    best=score
-    dir=delta
-   end
-  end
- end
- shoot(dir)
-end
-ui.fire.Activated:Connect(fire)
-local context=Instance.new("InputContext")
-context.Name="StarfallControls"
-context.Parent=R
-for key,callback in {F=aim,Q=leave,R=fire} do
- local action=Instance.new("InputAction")
- action.Name=key
- action.Type=Enum.InputActionType.Bool
- action.Parent=context
- local bind=Instance.new("InputBinding")
- bind.KeyCode=Enum.KeyCode[key]
- bind.Parent=action
- action.Pressed:Connect(callback)
-end
-R.Menu.OnClientEvent:Connect(function(name)
- if mode=="Home" then setMode(name) end
+R.Menu.OnClientEvent:Connect(function(name,shooter,point)
+ if name=="Trail" then
+  local start=shooter.Character and shooter.Character:FindFirstChild("HumanoidRootPart")
+  if not start then return end
+  local a=start.Position+Vector3.new(1,1,-2)
+  if shooter==pl then a=Rules.origin+cam.CFrame.RightVector*1.5-Vector3.yAxis ui.hit.Visible=true task.delay(.22,function() ui.hit.Visible=false end) end
+  local p=Instance.new("Part")
+  p.Anchored=true p.CanCollide=false p.CanQuery=false
+  p.Material=Enum.Material.Neon p.Color=Color3.fromHex("ffe78a")
+  p.Size=Vector3.new(.11,.11,(point-a).Magnitude)
+  p.CFrame=CFrame.lookAt((a+point)/2,point)
+  p.Parent=workspace
+  game:GetService("Debris"):AddItem(p,.17)
+ elseif name=="Exit" then setMode("Home")
+ elseif name=="Scope" or mode=="Home" then setMode(name) end
 end)
 R.State.OnClientEvent:Connect(function(snapshot,msg,id,amount)
  data=snapshot
@@ -157,6 +107,8 @@ R.State.OnClientEvent:Connect(function(snapshot,msg,id,amount)
  if id then
   if not muted then play("Chime") end
   if mode~="Scope" then message(Rules.heroes[id][1].."   +"..amount.." coins") return end
+  task.wait(.19)
+  if mode~="Scope" then return end
   setMode("Reward")
   local port=ui.portrait(id)
   ui.winner.Text=Rules.heroes[id][1].."   ×"..data.counts[id]
@@ -166,7 +118,19 @@ R.State.OnClientEvent:Connect(function(snapshot,msg,id,amount)
   burst(ui.reward)
  elseif msg then message(msg) end
 end)
-pl.CharacterRemoving:Connect(leave)
+task.spawn(function()
+ local deck=workspace.Starfall:WaitForChild("FiringLine")
+ local sign=deck:WaitForChild("RangeSign")
+ local arrows={}
+ for _,p in deck:GetChildren() do if p.Name=="Guide" then table.insert(arrows,p) end end
+ while task.wait(.08) do
+  local root=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+  local near=root and root.Position.Z<21 and math.abs(root.Position.X)<32
+  ui.prompt.Visible=near==true
+  for _,tag in sign:GetChildren() do tag.Enabled=mode=="Home" and not near end
+  for _,p in arrows do p.Transparency=.34+(near and .33 or .18)*math.sin(os.clock()*6+p.Position.Z) end
+ end
+end)
 local function orient(char)
  local root=char:WaitForChild("HumanoidRootPart")
  if mode=="Home" then

@@ -66,9 +66,10 @@ function HUD.build(gui,Rules,spirit)
  right.Position=U(1,-123,1,-60)
  ui.range=text(right,"Range","",0,-14,202,30,21,aqua)
  ui.gear=text(right,"Gear","",0,14,200,23,14)
- ui.aim=button(home,"Aim","◎   AIM    [F]",0,0,208,60,gold)
- ui.aim.TextSize=22
- ui.aim.Position=U(.5,0,1,-56)
+ ui.prompt=box(home,"Boundary",0,0,306,46)
+ ui.prompt.Position=U(.5,0,1,-55)
+ text(ui.prompt,"Step","CROSS THE LINE TO SCOPE",0,0,300,40,17,gold)
+ ui.prompt.Visible=false
  for i,a in {{"Roster","Roster",aqua},{"Gear","Gear",violet},{"Train","Train  +20",gold}} do
   local b=button(home,a[1],a[2],0,0,131,45,a[3])
   b.Position=U(0,88,.5,(i-2)*56)
@@ -114,7 +115,12 @@ function HUD.build(gui,Rules,spirit)
  ui.readout=box(scope,"Readout",0,0,312,49)
  ui.readout.Position=U(.5,0,0,32)
  ui.status=text(ui.readout,"Info","",0,-9,310,20,16,aqua)
- text(ui.readout,"Help","Tap a spirit   /   FIRE [R] assists aim",0,11,310,20,12)
+ text(ui.readout,"Help","Click to fire   •   Shift to steady",0,11,310,20,12)
+ ui.feedback=box(scope,"Telemetry",0,0,270,38)
+ ui.feedback.Position=U(.5,0,1,-40)
+ ui.telemetry=text(ui.feedback,"Readout","",0,0,265,34,15,aqua)
+ ui.hit=text(glass,"Hit","×",0,0,52,52,42,gold)
+ ui.hit.Visible=false
  local shade=frame(screen,"Overlay",U(.5,0,.5,0),U(1,0,1,0),ink,.38)
  shade.Visible=false
  shade.Active=true

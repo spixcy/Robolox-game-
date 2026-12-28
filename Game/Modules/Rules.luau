@@ -16,8 +16,9 @@ function Rules.hero(id)
  return math.ceil(id/2)
 end
 function Rules.position(id,t)
- local x=math.sin(t*(.42+.06*(id%4))+id*2.4)*(id==1 and 7 or 20)
- return Vector3.new(x,3+.45*math.sin(t*3+id),-Rules.depth[id])
+ local phase=t*(.32+id%4*.07)+id*2.4
+ local x=math.sin(phase+.43*math.sin(phase*2))*(id==1 and 7 or 19)
+ return Vector3.new(x,3+.23*math.sin(t*3+id),-Rules.depth[id])
 end
 function Rules.income(id,copies)
  if not copies or copies<1 then return 0 end
@@ -40,18 +41,14 @@ end
 -- Use the same fixed lens and analytic track for both sides. No client hit IDs.
 function Rules.trace(ray,t,respawns,level)
  if typeof(ray)~="Vector3" or not (math.abs(ray.Magnitude-1)<.001 and ray.Z<-.4) then return end
- local winner,closest=nil,math.huge
+ -- Front to back. Intersect the mask, robe and boots at their own depth.
+ if ray.Z>-.72 or math.abs(ray.X)>.61 or ray.Y>.14 or ray.Y<-.49 then return end
  for i,z in Rules.depth do
   if (respawns[i] or 0)<=t then
-   local v=Rules.position(i,t)-Rules.origin
-   local along=ray:Dot(v)
-   local miss=(v-ray*along).Magnitude
-   -- Within each hit volume, pick the closest center on screen.
-   if along>0 and miss<=2.9+level*.25+z*.002 and miss/along<closest then
-    winner,closest=i,miss/along
-   end
+   local delta=Rules.origin+ray*((-z-Rules.origin.Z)/ray.Z)-Rules.position(i,t)
+   local width=if delta.Y>1 then 1.78 elseif delta.Y< -1 then 1.22 else 1.93
+   if delta.Y>=-2.1 and delta.Y<=3.16 and math.abs(delta.X)<=width then return i end
   end
  end
- return winner
 end
 return Rules

@@ -38,6 +38,9 @@
         },
         "Burst": {
           "$path": "Assets/VFX/Burst.luau"
+        },
+        "Scope": {
+          "$path": "Game/Modules/Scope.luau"
         }
       }
     },
@@ -52,6 +55,9 @@
         },
         "Progress": {
           "$path": "Game/Systems/Progress.luau"
+        },
+        "Platform": {
+          "$path": "Game/Systems/Platform.luau"
         }
       }
     },
