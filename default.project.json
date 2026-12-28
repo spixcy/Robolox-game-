@@ -58,6 +58,12 @@
         },
         "Platform": {
           "$path": "Game/Systems/Platform.luau"
+        },
+        "Profiles": {
+          "$path": "Game/Systems/Profiles.luau"
+        },
+        "ProfileStore": {
+          "$path": "Vendor/ProfileStore.luau"
         }
       }
     },

@@ -1,3 +1,5 @@
+> Historical prototype notes. See [current controls, dependencies and test results](RangeUpdate.md) for the firing line update.
+
 # Reference review
 
 The [supplied share](https://www.roblox.com/share?code=274f543daade45498c10130dffab1687&type=ExperienceDetails&stamp=1798481872128) returned the title and description for **[PVP] Snipe For Anime**. The matching [canonical Roblox listing](https://www.roblox.com/games/119411665146303/Snipe-For-Anime) identifies YWD Games, place 119411665146303 and universe 10780419410. The landing metadata and the listing match. This identification used public page content. No authenticated share resolution, entry into a live reference server, place download or access to source code was involved.

@@ -2,6 +2,6 @@
 
 ## Starfall Range
 
-Open **StarfallRange.rbxl** in Roblox Studio and press **F5**. Press **F** to aim, click a spirit or use **R** for an assisted shot, and press **Q** to leave the scope. Progress is session-only.
+Open **StarfallRange.rbxl** in Roblox Studio and press **F5**. Walk across the golden firing line. Aim with the mouse or arrows, click to shoot and press Q to exit. Studio uses mock profiles.
 
-[Controls, Explorer hierarchy and testing](Documentation/Development.md) · [Screenshots](Documentation/Captures) · [Asset credits](Assets/README.md) · [Reference research](Documentation/Research.md)
+[Controls, Explorer hierarchy and testing](Documentation/RangeUpdate.md) · [Screenshots](Documentation/Captures) · [Asset credits](Assets/README.md) · [Reference research](Documentation/Research.md)

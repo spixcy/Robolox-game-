@@ -1,3 +1,5 @@
+> Historical prototype notes. See [current controls, dependencies and test results](RangeUpdate.md) for the firing line update.
+
 # Starfall development tools
 
 The image uses short labels. These are inferred matches by name and avatar. Agent Skills is the least certain because the logo represents Anthropic generally. Each local shallow clone lives under .devtools/sources/OWNER/REPO with its upstream notices intact. See [pinned checkouts](repositories.lock).

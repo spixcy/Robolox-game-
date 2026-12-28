@@ -1,153 +1,246 @@
-local Run=game:GetService("RunService")
-local UIS=game:GetService("UserInputService")
-local GS=game:GetService("GuiService")
-local R=game.ReplicatedStorage.Starfall
-local Rules=require(R.Rules)
-local V=Vector3.new
-local K=Enum.KeyCode
-local mouse=Enum.PreferredInput.KeyboardAndMouse
-return function(ui,player,getMode,setMode,sound,settings)
- local cam=workspace.CurrentCamera
- local zoom,yaw,pitch,kick,held,stamina,stick=1,0,-.135,0,false,1,Vector2.zero
- local saved,deadline,last,focused=nil,0,0,true
- local function scoped() return getMode()=="Scope" end
- local function available() return focused and not GS.MenuIsOpen and not UIS:GetFocusedTextBox() end
- local function live() return scoped() and os.clock()>deadline and available() end
- local function magnify(i)
-  zoom=math.clamp(i,1,3)
-  ui.zoom.Text="Zoom   "..zoom.."×"
- end
- local function move(dx,dy)
-  if not live() then return end
-  local speed=.00245*(cam.FieldOfView/44)*settings()
-  yaw=math.clamp(yaw-dx*speed,-.6,.6)
-  pitch=math.clamp(pitch-dy*speed,-.45,.12)
- end
- local function release()
-  if not saved then return end
-  UIS.MouseBehavior=saved.mouse
-  UIS.MouseIconEnabled=saved.icon
- end
- local function update(dt)
-  if not saved then return end
-  if not scoped() then release() return end
-  local now=os.clock()
-  local remaining=deadline-now
-  local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-  local desktop=UIS.PreferredInput==mouse
-  ui.fire.Visible=not desktop
-  ui.zoom.Visible=not desktop
-  ui.quit.Visible=not desktop
-  ui.readout.Help.Text=desktop and "LMB  Fire    •    Wheel  Zoom    •    Q  Leave" or "Drag to aim   /   Fire at the center"
-  if available() and desktop then
-   UIS.MouseBehavior=Enum.MouseBehavior.LockCenter
-   UIS.MouseIconEnabled=false
-  else release() end
-  if remaining>0 and root then
-   ui.mask.Enabled=false
-   ui.scope.Visible=false
-   local pos=root.Position
-   cam.CFrame=CFrame.lookAt(pos+V(4+remaining*6,1,-7),pos+V(0,.4,0))
-   cam.FieldOfView=57
-   return
-  end
-  ui.mask.Enabled=true
-  ui.scope.Visible=true
-  if desktop and available() then
-   local delta=UIS:GetMouseDelta()
-   move(delta.X,delta.Y)
-  end
-  local function down(k) return UIS:IsKeyDown(k) and 1 or 0 end
-  move((down(K.Right)-down(K.Left))*dt*185,(down(K.Down)-down(K.Up))*dt*185)
-  if stick.Magnitude>.15 then move(stick.X*dt*680,-stick.Y*dt*680) end
-  local steady=held and stamina>0
-  stamina=math.clamp(stamina+(steady and -.28 or .18)*dt,0,1)
-  if stamina<=0 then held=false end
-  kick*=math.exp(-12*dt)
-  local sway=steady and 0 or math.sin(now*2)*.0016
-  cam.FieldOfView+=((({44,26,15})[zoom])-cam.FieldOfView)*(1-math.exp(-18*dt))
-  cam.CFrame=CFrame.new(Rules.origin)*CFrame.fromOrientation(pitch+sway+kick,yaw,0)
-  cam.Focus=cam.CFrame*CFrame.new(0,0,-80)
-  local id=Rules.trace(cam.CFrame.LookVector,workspace:GetServerTimeNow(),{},1)
-  local status=now-last<.72 and "RELOADING" or steady and ("STEADY  "..math.ceil(stamina*100).."%") or "READY"
-  ui.telemetry.Text=zoom.."×    /    "..(id and Rules.depth[id].." studs" or "—").."    /    "..status
- end
- local function modeChanged(mode)
-  if mode=="Scope" and not saved then
-   saved={fov=cam.FieldOfView,mouse=UIS.MouseBehavior,icon=UIS.MouseIconEnabled,cf=cam.CFrame,kind=cam.CameraType}
-   yaw,pitch,kick,held,stamina=0,-.135,0,false,1
-   magnify(1)
-   cam.CameraType=Enum.CameraType.Scriptable
-   deadline=os.clock()+.78
-   ui.mask.Enabled=false
-   ui.scope.Visible=false
-   sound("Chime")
-   Run:BindToRenderStep("RangeCamera",Enum.RenderPriority.Camera.Value+2,update)
-  elseif mode=="Home" and saved then
-   Run:UnbindFromRenderStep("RangeCamera")
-   release()
-   cam.FieldOfView=saved.fov
-   cam.CFrame=saved.cf
-   cam.CameraType=saved.kind
-   saved=nil
-  elseif mode=="Reward" then release() end
- end
- local function leave()
-  if saved then R.Action:FireServer("Exit") end
-  if getMode()~="Home" then setMode("Home") end
- end
- local function shoot()
-  if not live() or not ui.scope.Visible or os.clock()-last<.73 then return end
-  last=os.clock()
-  R.Action:FireServer("Fire",cam.CFrame.LookVector,workspace:GetServerTimeNow())
-  sound("Pulse")
-  kick=.032/zoom
- end
- local function advance()
-  if getMode()=="Reward" then setMode("Scope") end
- end
- local function toggleZoom()
-  if live() then magnify(zoom%3+1) end
- end
- ui.quit.Activated:Connect(leave)
- ui.close.Activated:Connect(leave)
- ui.fire.Activated:Connect(shoot)
- ui.dismiss.Activated:Connect(advance)
- ui.zoom.Activated:Connect(toggleZoom)
- ui.tap.Activated:Connect(function(input)
-  if input.UserInputType==Enum.UserInputType.MouseButton1 then shoot() end
- end)
- local context=Instance.new("InputContext")
- context.Name="StarfallControls"
- context.Parent=R
- local function action(name,keys,fn,up)
-  local input=Instance.new("InputAction")
-  input.Name=name
-  input.Type=Enum.InputActionType.Bool
-  input.Parent=context
-  for _,key in keys do
-   local bind=Instance.new("InputBinding")
-   bind.KeyCode=key
-   bind.Parent=input
-  end
-  input.Pressed:Connect(fn)
-  if up then input.Released:Connect(up) end
- end
- action("Leave",{K.Q,K.ButtonB},leave)
- local function precision() if live() then magnify(zoom==3 and 1 or 3) end end
- action("Precision",{K.ButtonL2},precision)
- ui.tap.MouseButton2Down:Connect(precision)
- action("Trigger",{K.ButtonR2,K.MouseLeftButton},shoot)
- action("Continue",{K.ButtonA,K.Return},advance)
- action("Steady",{K.LeftShift,K.ButtonL3},function() held=live() end,function() held=false end)
- UIS.InputChanged:Connect(function(i)
-  if i.UserInputType==Enum.UserInputType.MouseWheel and live() then magnify(zoom+math.sign(i.Position.Z))
-  elseif i.KeyCode==K.Thumbstick2 then stick=Vector2.new(i.Position.X,i.Position.Y)
-  elseif i.UserInputType==Enum.UserInputType.Touch then move(i.Delta.X*1.5,i.Delta.Y*1.5) end
- end)
- UIS.WindowFocusReleased:Connect(function() focused=false held=false release() end)
- UIS.WindowFocused:Connect(function() focused=true end)
- GS.MenuOpened:Connect(function() held=false release() end)
- player.CharacterRemoving:Connect(leave)
- return modeChanged
+local Run = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local GS = game:GetService("GuiService")
+local R = game.ReplicatedStorage.Starfall
+local Rules = require(R.Rules)
+local V = Vector3.new
+local K = Enum.KeyCode
+local mouse = Enum.PreferredInput.KeyboardAndMouse
+return function(ui, player, getMode, setMode, sound, settings)
+	local cam = workspace.CurrentCamera
+	local zoom, yaw, pitch, kick, held, stamina, stick = 1, 0, -0.135, 0, false, 1, Vector2.zero
+	local saved, deadline, last, focused = nil, 0, 0, true
+	local function scoped()
+		return getMode() == "Scope"
+	end
+	local function available()
+		return focused and not GS.MenuIsOpen and not UIS:GetFocusedTextBox()
+	end
+	local function live()
+		return scoped() and os.clock() > deadline and available()
+	end
+	local function magnify(i)
+		zoom = math.clamp(i, 1, 3)
+		ui.zoom.Text = "Zoom   " .. zoom .. "×"
+	end
+	local function move(dx, dy)
+		if not live() then
+			return
+		end
+		local speed = 0.00245 * (cam.FieldOfView / 44) * settings()
+		yaw = math.clamp(yaw - dx * speed, -0.6, 0.6)
+		pitch = math.clamp(pitch - dy * speed, -0.45, 0.12)
+	end
+	local function release()
+		if not saved then
+			return
+		end
+		UIS.MouseBehavior = saved.mouse
+		UIS.MouseIconEnabled = saved.icon
+	end
+	local function update(dt)
+		if not saved then
+			return
+		end
+		if not scoped() then
+			release()
+			return
+		end
+		local now = os.clock()
+		local remaining = deadline - now
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local desktop = UIS.PreferredInput == mouse and not UIS.TouchEnabled
+		ui.fire.Visible = not desktop or UIS.TouchEnabled
+		ui.zoom.Visible = not desktop or UIS.TouchEnabled
+		ui.quit.Visible = not desktop or UIS.TouchEnabled
+		ui.readout.Help.Text = (desktop and not UIS.TouchEnabled)
+				and "LMB  Fire    •    Wheel  Zoom    •    Q  Leave"
+			or "Drag to aim   /   Fire at the center"
+		if available() and desktop then
+			UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+			UIS.MouseIconEnabled = false
+		else
+			release()
+		end
+		if remaining > 0 and root then
+			ui.mask.Enabled = false
+			ui.scope.Visible = false
+			local pos = root.Position
+			local intro = CFrame.lookAt(pos + V(4 + remaining * 6, 1, -7), pos + V(0, 0.4, 0))
+			cam.CFrame = intro:Lerp(
+				CFrame.new(Rules.origin) * CFrame.fromOrientation(pitch, yaw, 0),
+				math.clamp(1 - remaining / 0.22, 0, 1)
+			)
+			cam.FieldOfView = 57
+			return
+		end
+		ui.mask.Enabled = true
+		ui.scope.Visible = true
+		if desktop and available() then
+			local delta = UIS:GetMouseDelta()
+			move(delta.X, delta.Y)
+		end
+		local function down(k)
+			return UIS:IsKeyDown(k) and 1 or 0
+		end
+		move((down(K.Right) - down(K.Left)) * dt * 185, (down(K.Down) - down(K.Up)) * dt * 185)
+		if stick.Magnitude > 0.15 then
+			move(stick.X * dt * 680, -stick.Y * dt * 680)
+		end
+		local steady = held and stamina > 0
+		stamina = math.clamp(stamina + (steady and -0.28 or 0.18) * dt, 0, 1)
+		if stamina <= 0 then
+			held = false
+		end
+		kick *= math.exp(-12 * dt)
+		local sway = steady and 0 or math.sin(now * 2) * 0.0016
+		cam.FieldOfView += (({ 44, 26, 15 })[zoom] - cam.FieldOfView) * (1 - math.exp(-18 * dt))
+		cam.CFrame = CFrame.new(Rules.origin) * CFrame.fromOrientation(pitch + sway + kick, yaw, 0)
+		cam.Focus = cam.CFrame * CFrame.new(0, 0, -80)
+		local id = Rules.trace(cam.CFrame.LookVector, workspace:GetServerTimeNow(), {}, 1)
+		local status = now - last < 0.72 and "RELOADING"
+			or steady and ("STEADY  " .. math.ceil(stamina * 100) .. "%")
+			or "READY"
+		ui.telemetry.Text = zoom
+			.. "×    /    "
+			.. (id and Rules.depth[id] .. " studs" or "—")
+			.. "    /    "
+			.. status
+	end
+	local function modeChanged(mode)
+		if mode == "Scope" and not saved then
+			saved = {
+				fov = cam.FieldOfView,
+				mouse = UIS.MouseBehavior,
+				icon = UIS.MouseIconEnabled,
+				cf = cam.CFrame,
+				kind = cam.CameraType,
+			}
+			yaw, pitch, kick, held, stamina = 0, -0.135, 0, false, 1
+			magnify(1)
+			cam.CameraType = Enum.CameraType.Scriptable
+			deadline = os.clock() + 0.78
+			ui.mask.Enabled = false
+			ui.scope.Visible = false
+			sound("Chime")
+			Run:BindToRenderStep("RangeCamera", Enum.RenderPriority.Camera.Value + 2, update)
+		elseif mode == "Home" and saved then
+			Run:UnbindFromRenderStep("RangeCamera")
+			release()
+			cam.FieldOfView = saved.fov
+			cam.CFrame = saved.cf
+			cam.CameraType = saved.kind
+			saved = nil
+		elseif mode == "Reward" then
+			release()
+		end
+	end
+	local function leave()
+		if saved then
+			R.Action:FireServer("Exit")
+		end
+		if getMode() ~= "Home" then
+			setMode("Home")
+		end
+	end
+	local function shoot()
+		if not live() or not ui.scope.Visible or os.clock() - last < 0.73 then
+			return
+		end
+		last = os.clock()
+		R.Action:FireServer("Fire", cam.CFrame.LookVector, workspace:GetServerTimeNow())
+		sound("Pulse")
+		kick = 0.032 / zoom
+		task.delay(0.18, function()
+			if saved then
+				sound("Reload")
+			end
+		end)
+		local flash = Instance.new("Part")
+		flash.Size = V(0.45, 0.45, 4)
+		flash.Material = Enum.Material.Neon
+		flash.Color = Color3.fromHex("ffbb3a")
+		flash.Anchored = true
+		flash.CanCollide = false
+		flash.CanQuery = false
+		flash.CFrame = cam.CFrame * CFrame.new(0.5, -0.3, -8)
+		flash.Parent = workspace
+		game:GetService("Debris"):AddItem(flash, 0.07)
+	end
+	local function advance()
+		if getMode() == "Reward" then
+			setMode("Scope")
+		end
+	end
+	local function toggleZoom()
+		if live() then
+			magnify(zoom % 3 + 1)
+		end
+	end
+	ui.quit.Activated:Connect(leave)
+	ui.close.Activated:Connect(leave)
+	ui.fire.Activated:Connect(shoot)
+	ui.dismiss.Activated:Connect(advance)
+	ui.zoom.Activated:Connect(toggleZoom)
+	ui.tap.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 and not UIS.TouchEnabled then
+			shoot()
+		end
+	end)
+	local context = Instance.new("InputContext")
+	context.Name = "StarfallControls"
+	context.Parent = R
+	local function action(name, keys, fn, up)
+		local input = Instance.new("InputAction")
+		input.Name = name
+		input.Type = Enum.InputActionType.Bool
+		input.Parent = context
+		for _, key in keys do
+			local bind = Instance.new("InputBinding")
+			bind.KeyCode = key
+			bind.Parent = input
+		end
+		input.Pressed:Connect(fn)
+		if up then
+			input.Released:Connect(up)
+		end
+	end
+	action("Leave", { K.Q, K.ButtonB }, leave)
+	local function precision()
+		if live() then
+			magnify(zoom == 3 and 1 or 3)
+		end
+	end
+	action("Precision", { K.ButtonL2 }, precision)
+	ui.tap.MouseButton2Down:Connect(precision)
+	action("Trigger", { K.ButtonR2 }, shoot)
+	action("Continue", { K.ButtonA, K.Return }, advance)
+	action("Steady", { K.LeftShift, K.ButtonL3 }, function()
+		held = live()
+	end, function()
+		held = false
+	end)
+	UIS.InputChanged:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseWheel and live() then
+			magnify(zoom + math.sign(i.Position.Z))
+		elseif i.KeyCode == K.Thumbstick2 then
+			stick = Vector2.new(i.Position.X, i.Position.Y)
+		elseif i.UserInputType == Enum.UserInputType.Touch then
+			move(i.Delta.X * 1.5, i.Delta.Y * 1.5)
+		end
+	end)
+	UIS.WindowFocusReleased:Connect(function()
+		focused = false
+		held = false
+		release()
+	end)
+	UIS.WindowFocused:Connect(function()
+		focused = true
+	end)
+	GS.MenuOpened:Connect(function()
+		held = false
+		release()
+	end)
+	player.CharacterRemoving:Connect(leave)
+	return modeChanged
 end

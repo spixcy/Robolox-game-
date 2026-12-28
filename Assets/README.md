@@ -1,3 +1,5 @@
+> Historical prototype notes. See [current controls, dependencies and test results](../Documentation/RangeUpdate.md) for the firing line update.
+
 # Starfall art and sound register
 
 ## In the playable place

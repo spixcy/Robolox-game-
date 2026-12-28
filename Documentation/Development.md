@@ -1,3 +1,5 @@
+> Historical prototype notes. See [current controls, dependencies and test results](RangeUpdate.md) for the firing line update.
+
 # Starfall Range
 
 Open **StarfallRange.rbxl** with Roblox Studio and press **F5** for Play. Use Play instead of Run so Studio creates a player, the HUD and client targets. Stop the test before editing. The file is local and unpublished. No plugin, cloud service, downloader or login cookie is part of the build.
