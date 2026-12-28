@@ -1,0 +1,70 @@
+{
+  "name": "StarfallRange",
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "Starfall": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "Action": {
+          "$className": "RemoteEvent"
+        },
+        "State": {
+          "$className": "RemoteEvent"
+        },
+        "Menu": {
+          "$className": "RemoteEvent"
+        },
+        "Rules": {
+          "$path": "Game/Modules/Rules.luau"
+        },
+        "Spirit": {
+          "$path": "Assets/Characters/Spirit.luau"
+        },
+        "Lens": {
+          "$path": "Assets/Weapons/Lens.luau"
+        },
+        "Interface": {
+          "$path": "Game/UI/Interface.luau"
+        },
+        "Effects": {
+          "$path": "Assets/Sounds/Effects.luau"
+        },
+        "Parade": {
+          "$path": "Assets/Animations/Parade.luau"
+        },
+        "Burst": {
+          "$path": "Assets/VFX/Burst.luau"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "Starfall": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "Range": {
+          "$path": "Game/Scripts/Range.server.luau"
+        },
+        "Progress": {
+          "$path": "Game/Systems/Progress.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "Player": {
+          "$path": "Game/Scripts/Player.client.luau"
+        }
+      }
+    }
+  }
+}

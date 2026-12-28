@@ -2,3 +2,7 @@
 *.rbxlx.lock
 /screenshots/
 *.rbxl.autosave
+/.devtools/
+/Packages/
+/ServerPackages/
+/roblox.yml
