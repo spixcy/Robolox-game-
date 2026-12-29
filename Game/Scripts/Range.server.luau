@@ -4,7 +4,8 @@ local Rules = require(R.Rules)
 local Profiles = require(script.Parent.Profiles)
 local Progress = require(script.Parent.Progress)
 local Platform = require(script.Parent.Platform)
-local spirit = require(R.Spirit)
+local Garden = require(script.Parent.Garden)
+local Training = require(script.Parent.Training)
 local lens = require(R.Lens)
 local world = workspace.Starfall
 local plots = world.Gardens
@@ -15,28 +16,14 @@ local function send(player, message, hero, coins, size)
 end
 local function plot(player)
 	local p = profiles[player]
-	local i = p.plot
-	if not i then
+	if not p.plot then
 		return
 	end
-	local sign = plots["Lot" .. i].Tag.Title
-	sign.Text = player.DisplayName .. "   •   +" .. Rules.rate(p.data) .. "/s"
-	p.display:ClearAllChildren()
-	for j, id in p.data.slots do
-		local m = spirit(id)
-		local scale = 0.94 + 0.09 * (p.data.sizes[id] - 1)
-		m:ScaleTo(scale)
-		local x, z = Rules.stand(i, j)
-		m:PivotTo(CFrame.new(x, 4.85 + 2 * scale, z))
-		m.Parent = p.display
-		local label = plots["Lot" .. i].Tag:Clone()
-		label.MaxDistance = 36
-		label.Size = UDim2.fromOffset(110, 22)
-		label.StudsOffset = Vector3.new(0, 4.9, 0)
-		label.Title.Text = Rules.heroes[id][1] .. "  +" .. Rules.earn(p.data, id) .. "/s"
-		label.Title.TextColor3 = Color3.fromHex(Rules.colors[id])
-		label.Parent = m.PrimaryPart
-	end
+	Garden.refresh(player, p)
+	local gate = plots["Fence" .. p.plot]
+	local cap = p.data.capacity
+	gate.Capacity.Face.Value.Text = if cap >= 8 then "8 / 8  MAX" else cap .. "  >  " .. (cap + 1)
+	gate.Capacity.Face.Action.Text = if cap >= 8 then "UPGRADES" else ((cap - 5) * 3) .. " GEMS"
 end
 local function assign(player)
 	local p = profiles[player]
@@ -44,11 +31,31 @@ local function assign(player)
 		if not owners[i] then
 			p.plot = i
 			owners[i] = player
+			plots["Lot" .. i]:SetAttribute("OwnerId", player.UserId)
+			player:SetAttribute("GardenId", i)
 			p.display = Instance.new("Folder")
 			p.display.Name = "Display" .. i
 			p.display.Parent = plots
 			plot(player)
 			break
+		end
+	end
+end
+local tween = game:GetService("TweenService")
+local function kick(player)
+	local char = player.Character
+	local gun = char and char:FindFirstChild("Starcaster")
+	local grip = gun and gun:FindFirstChild("Grip")
+	if not grip then
+		return
+	end
+	local info = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true)
+	tween:Create(grip, info, { C1 = CFrame.new(0.24, 0, 0) * CFrame.Angles(0, 0, -0.085) }):Play()
+	local torso = grip.Part0
+	for _, side in { "Left", "Right" } do
+		local target = torso:FindFirstChild("Grip" .. side)
+		if target then
+			tween:Create(target, info, { Position = target.Position + Vector3.new(0, 0.09, 0.18) }):Play()
 		end
 	end
 end
@@ -79,7 +86,7 @@ local function equip(player)
 		end
 	end
 	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-	if profiles[player].anchor and hand then
+	if (profiles[player].anchor or profiles[player].training) and hand then
 		for _, side in { "Right", "Left" } do
 			local upper = char:FindFirstChild(side .. "UpperArm")
 			if upper then
@@ -96,23 +103,23 @@ local function equip(player)
 				control.EndEffector = char[side .. "Hand"]
 				control.Target = target
 				control.SmoothTime = 0.12
+				control.Weight = 0
 				control.Parent = hum
+				tween:Create(control, TweenInfo.new(0.2), { Weight = 1 }):Play()
 			end
 		end
-		lens(
+		local gun = lens(
 			char,
 			torso.CFrame * CFrame.new(0.71, 0.8, -1.9) * CFrame.Angles(0, math.pi / 2, 0),
 			profiles[player].data.level,
 			torso
 		)
+		local rest = gun.Grip.C0
+		gun.Grip.C0 = CFrame.new(0.84, -0.27, -1.35) * CFrame.Angles(0, math.pi / 2, -0.6)
+		tween:Create(gun.Grip, TweenInfo.new(0.24, Enum.EasingStyle.Quad), { C0 = rest }):Play()
 		return
 	end
-	lens(
-		char,
-		torso.CFrame * CFrame.new(0, 0, 0.94) * CFrame.Angles(0, 0, 0.8),
-		profiles[player].data.level,
-		torso
-	)
+	lens(char, torso.CFrame * CFrame.new(0, 0, 0.94) * CFrame.Angles(0, 0, 0.8), profiles[player].data.level, torso)
 end
 local function join(player)
 	if profiles[player] then
@@ -148,6 +155,10 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	if p and p.plot then
 		owners[p.plot] = nil
+		plots["Lot" .. p.plot]:SetAttribute("OwnerId", nil)
+		local board = plots["Fence" .. p.plot].Capacity.Face
+		board.Value.Text = "6  >  7"
+		board.Action.Text = "3 GEMS"
 		p.display:Destroy()
 		plots["Lot" .. p.plot].Tag.Title.Text = "OPEN  /  0" .. p.plot
 		for other, v in profiles do
@@ -162,7 +173,16 @@ local function active(player)
 	local c = player.Character
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
 	local root = c and c:FindFirstChild("HumanoidRootPart")
-	if hum and hum.Health > 0 and root and (root.Position - Vector3.new(0, 4, 32)).Magnitude < 95 then
+	if
+		hum
+		and hum.Health > 0
+		and root
+		and math.abs(root.Position.X) <= 121
+		and root.Position.Z >= -2
+		and root.Position.Z <= 113
+		and root.Position.Y > 0
+		and root.Position.Y < 42
+	then
 		return root
 	end
 	return nil
@@ -173,28 +193,47 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 	if elapsed < 0.04 then
 		return
 	end
+	local delta = elapsed
 	elapsed = 0
 	for player, p in profiles do
 		Platform.step(player, p, active(player), equip)
+		Garden.step(p, delta)
+		local previous = p.training
+		if Training.step(player, p, delta, send) then
+			kick(player)
+			R.Menu:FireAllClients("Trail", player, p.training.target.Position)
+		end
+		if previous ~= p.training then
+			local station = p.training
+			if station then
+				R.Menu:FireClient(player, "Training", station.circle.Position, station.target.Position, station.id)
+			else
+				R.Menu:FireClient(player, "TrainingEnd")
+			end
+			equip(player)
+		end
 	end
 end)
-local function train(player)
-	local p = profiles[player]
-	if not p or p.anchor or os.clock() < p.train or not active(player) then
-		return
-	end
-	p.train = os.clock() + 0.55
-	send(player, Progress.train(p.data))
-end
-for _, prompt in world.LaunchDeck:GetDescendants() do
-	if prompt:IsA("ProximityPrompt") then
+for _, area in { world.LaunchDeck, plots } do
+	for _, prompt in area:GetDescendants() do
+		if not prompt:IsA("ProximityPrompt") then
+			continue
+		end
 		prompt.Triggered:Connect(function(player)
-			local root = active(player)
-			if not root or (root.Position - prompt.Parent.Position).Magnitude > 13 then
+			local root, p = active(player), profiles[player]
+			if not root or not p or p.anchor or (root.Position - prompt.Parent.Position).Magnitude > 13 then
 				return
 			end
-			if prompt.Name == "Practice" then
-				train(player)
+			if area == plots then
+				if p.plot ~= prompt:GetAttribute("Plot") then
+					send(player, "Use your own garden gate")
+					return
+				end
+				if prompt.Parent.Name == "Capacity" then
+					R.Menu:FireClient(player, "Capacity")
+				else
+					Training.guide(player, p, send)
+				end
 			else
 				R.Menu:FireClient(player, prompt.Parent.Name == "GearPrompt" and "Gear" or "Roster")
 			end
@@ -208,6 +247,12 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 	end
 	if action == "Exit" and p.anchor then
 		Platform.leave(player, p)
+		equip(player)
+		return
+	end
+	if action == "LeaveTraining" and p.training then
+		Training.leave(player, p, send)
+		R.Menu:FireClient(player, "TrainingEnd")
 		equip(player)
 		return
 	end
@@ -228,7 +273,9 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 		return
 	end
 	if action == "Train" then
-		train(player)
+		Training.guide(player, p, send)
+	elseif action == "Place" then
+		send(player, Garden.place(player, p, arg))
 	elseif action == "Fire" then
 		if
 			not p.anchor
@@ -244,6 +291,7 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 		if type(stamp) ~= "number" or not (stamp >= now - 0.5 and stamp <= now + 0.1) then
 			return
 		end
+		kick(player)
 		local rewind = math.min(0.2, player:GetNetworkPing() + 0.07)
 		local id = Rules.trace(arg, math.clamp(stamp, now - rewind, now), respawns, data.level)
 		data.attempts = (data.attempts or 0) + 1

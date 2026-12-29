@@ -1,8 +1,9 @@
--- Static stowed blaster. Anchor the same assembly for display in the gear shop.
+-- One articulated grip carries the whole blaster. Shop previews stay anchored.
 return function(parent, base, level, joint)
 	local model = Instance.new("Model")
 	model.Name = "Starcaster"
 	local accent = ({ "16fadd", "ff67bc", "ffd632" })[level]
+	local handle
 	local function add(x, y, w, h, d, color, tilt)
 		local p = Instance.new("Part")
 		p.Name = "Casing"
@@ -17,11 +18,21 @@ return function(parent, base, level, joint)
 		p.Anchored = joint == nil
 		p.Parent = model
 		if joint then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = joint
+			local weld
+			if not handle then
+				handle = p
+				weld = Instance.new("Weld")
+				weld.Name = "Grip"
+				weld.C0 = joint.CFrame:ToObjectSpace(base)
+				weld.Part0 = joint
+			else
+				weld = Instance.new("WeldConstraint")
+				weld.Part0 = handle
+			end
 			weld.Part1 = p
-			weld.Parent = p
+			weld.Parent = if p == handle then model else p
 		end
+		return p
 	end
 	local dark = "182244"
 	add(0, 0, 3, 0.55, 0.52, dark)
@@ -29,7 +40,7 @@ return function(parent, base, level, joint)
 	add(-1.65, 0, 0.76, 0.72, 0.55, dark)
 	add(-1.87, 0, 0.18, 0.73, 0.57, accent)
 	add(1.8, 0.04, 1.7, 0.25, 0.26, dark)
-	add(2.57, 0.04, 0.5, 0.49, 0.5, accent)
+	add(2.57, 0.04, 0.5, 0.49, 0.5, accent).Name = "Muzzle"
 	add(-0.68, -0.53, 0.4, 0.93, 0.4, dark, -0.24)
 	add(0, 0.48, 0.32, 0.35, 0.4, dark)
 	add(0, 0.7, 1.27, 0.37, 0.36, dark)

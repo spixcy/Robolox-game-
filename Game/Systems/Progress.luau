@@ -7,6 +7,7 @@ function Progress.new()
 		gems = 0,
 		level = 1,
 		range = 76,
+		trainingPoints = 0,
 		capacity = 6,
 		counts = table.create(8, 0),
 		sizes = table.create(8, 1),
@@ -20,11 +21,14 @@ function Progress.new()
 	}
 end
 function Progress.train(p)
-	if p.range >= 236 then
-		return "Range mastered"
+	local before = Rules.trainingRank(p.trainingPoints)
+	p.trainingPoints += Rules.pointsPerHit
+	p.range = math.min(236, p.range + 20)
+	local rank = Rules.trainingRank(p.trainingPoints)
+	if rank > before then
+		return "RANK UP  •  " .. rank
 	end
-	p.range += 20
-	return "Range  +20  •  " .. p.range .. " studs"
+	return nil
 end
 function Progress.buy(p)
 	local cost = Rules.cost[p.level]
@@ -48,14 +52,14 @@ function Progress.slot(p, id)
 	elseif #p.slots < p.capacity then
 		table.insert(p.slots, id)
 	else
-		return "Remove a spirit to free a stand"
+		return "Remove a spirit to make room"
 	end
 	p.auto = false
 	return "Garden updated"
 end
 function Progress.expand(p)
 	if p.capacity >= 8 then
-		return "All stands unlocked"
+		return "Garden at maximum capacity"
 	end
 	local price = (p.capacity - 5) * 3
 	if p.gems < price then
@@ -66,7 +70,7 @@ function Progress.expand(p)
 	if p.auto then
 		Rules.best(p)
 	end
-	return "Stand unlocked"
+	return "Garden capacity increased"
 end
 function Progress.upgrade(p, id)
 	if type(id) ~= "number" or not p.counts[id] or p.counts[id] == 0 then

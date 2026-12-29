@@ -41,6 +41,18 @@
         },
         "Scope": {
           "$path": "Game/Modules/Scope.luau"
+        },
+        "Placement": {
+          "$path": "Game/Modules/Placement.luau"
+        },
+        "Sprites": {
+          "$path": "Game/UI/Sprites.luau"
+        },
+        "HudSprites": {
+          "$path": "Assets/HudSprites"
+        },
+        "TrainingEffects": {
+          "$path": "Game/Modules/TrainingEffects.luau"
         }
       }
     },
@@ -64,6 +76,12 @@
         },
         "ProfileStore": {
           "$path": "Vendor/ProfileStore.luau"
+        },
+        "Training": {
+          "$path": "Game/Systems/Training.luau"
+        },
+        "Garden": {
+          "$path": "Game/Systems/Garden.luau"
         }
       }
     },

@@ -32,5 +32,5 @@ encoded=base64.b64encode(zstd.compress(raw,level=10)).decode()
 parts=[encoded[i:i+124000] for i in range(0,len(encoded),124000)]
 for i,part in enumerate(parts):
     (out/f"Pixels{i}.luau").write_text('return "'+part+'"')
-(out/'Layout.luau').write_text('return {'+',\n'.join(meta)+'},'+str(len(parts)))
+(out/'Layout.luau').write_text('return {'+',\n'.join(meta)+',parts='+str(len(parts))+'}')
 print(len(parts),len(raw),len(encoded))

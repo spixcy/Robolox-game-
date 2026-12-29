@@ -10,6 +10,7 @@ gui.ResetOnSpawn = false
 gui.Parent = pl:WaitForChild("PlayerGui")
 local ui = require(R:WaitForChild("Interface")).build(gui, Rules, require(R.Spirit))
 require(R.Parade)()
+require(R:WaitForChild("TrainingEffects"))()
 local burst = require(R.Burst)
 local play = require(R.Effects)(gui)
 local limit = Instance.new("Part")
@@ -38,7 +39,9 @@ caption.Text = "MAX RANGE"
 caption.Parent = boundary
 local muted = false
 local mode = "Home"
-local modeChanged
+local training
+
+local modeChanged, beginPlacement, finishPlacement
 local data
 local serial = 0
 local function message(str)
@@ -59,18 +62,12 @@ local function refresh()
 	muted = data.muted
 	ui.mute.Text = muted and "SFX   OFF" or "SFX   ON"
 	ui.sensitivity.Text = "Speed  " .. math.round(data.sensitivity * 100) .. "%"
-	ui.gems.Text = "◆   "
-		.. data.gems
-		.. " gems     •     "
-		.. #data.slots
-		.. "/"
-		.. data.capacity
-		.. " stands"
+	ui.gems.Text = tostring(data.gems)
 	ui.best.Visible = mode ~= "Index"
 	ui.best.Text = if mode ~= "Upgrades"
 		then "Auto • equip best"
-		elseif data.capacity < 8 then "Unlock stand   •   " .. (data.capacity - 5) * 3 .. " gems"
-		else "All stands unlocked"
+		elseif data.capacity < 8 then "Grow garden   •   " .. (data.capacity - 5) * 3 .. " gems"
+		else "Garden at full capacity"
 	ui.summary.Visible = mode == "Index"
 	local found = 0
 	for _, n in data.counts do
@@ -85,10 +82,17 @@ local function refresh()
 		.. data.attempts
 		.. " shots"
 	limit.Position = Vector3.new(0, 0.18, -data.range)
-	ui.cash.Text = "◆   " .. data.cash
+	ui.cash.Text = "$" .. data.cash
 	ui.rate.Text = "Garden   +" .. Rules.rate(data) .. " coins/s"
-	ui.range.Text = "◎   " .. data.range .. " studs"
-	ui.gear.Text = Rules.gear[data.level] .. "   /   Tier " .. data.level
+	ui.range.Text = tostring(data.range)
+	local points = data.trainingPoints or 0
+	local rank = Rules.trainingRank(points)
+	ui.practiceRange.Text = "RANK " .. rank .. "   /   " .. points .. " PTS"
+	ui.practiceHits.Text = data.range .. " STUDS    •    +" .. Rules.pointsPerHit .. " PTS / HIT"
+	ui.practiceCharge.Size = UDim2.fromOffset(142 * (points % Rules.pointsPerRank) / Rules.pointsPerRank, 5)
+	ui.practiceStatus.Text = (Rules.pointsPerRank - points % Rules.pointsPerRank) .. " TO RANK " .. (rank + 1)
+	ui.gear.Text = Rules.gear[data.level] .. "  •  Rank " .. rank
+	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " spirits"
 	ui.status.Text = string.upper(Rules.gear[data.level]) .. "   /   " .. data.range .. " STUDS"
 	ui.buy.Text = Rules.cost[data.level] and "Upgrade  •  " .. Rules.cost[data.level] .. " coins"
 		or "All gear unlocked"
@@ -99,8 +103,7 @@ local function refresh()
 		c.name.Text = unlocked and Rules.heroes[id][1] .. "   ×" .. count or "???"
 		local equipped = table.find(data.slots, id)
 		c.slot.BackgroundColor3 = Color3.fromHex(equipped and "ffcc44" or "28e0cc")
-		c.slot.Text = unlocked
-				and ((equipped and "Remove" or "Place") .. "  +" .. Rules.earn(data, id) .. "/s")
+		c.slot.Text = unlocked and ((equipped and "Manage" or "Place") .. "  +" .. Rules.earn(data, id) .. "/s")
 			or Rules.heroes[id][6]
 		c.slot.Active = mode ~= "Index" and unlocked
 		if mode == "Index" then
@@ -113,7 +116,27 @@ local function refresh()
 	end
 end
 local function setMode(nextMode)
+	if mode == "Placement" then
+		finishPlacement()
+	elseif mode == "Training" and training then
+		training.connection:Disconnect()
+		cam.CameraType = training.cameraType
+		cam.FieldOfView = training.fov
+		if not training.ended and nextMode == "Home" then
+			R.Action:FireServer("LeaveTraining")
+		end
+		training = nil
+	end
+	if mode == "Training" or mode == "Placement" or nextMode == "Training" or nextMode == "Placement" then
+		local gardens = workspace.Starfall.Gardens
+		local show = nextMode ~= "Training" and nextMode ~= "Placement"
+		for i = 1, 4 do
+			gardens["Lot" .. i].Tag.Enabled = show
+			gardens["Training" .. i].Dummy.Bullseye.Tag.Enabled = show
+		end
+	end
 	mode = nextMode
+	ui.practice.Visible = mode == "Training"
 	ui.toast.Visible = false
 	ui.home.Visible = mode == "Home"
 	boundary.Enabled = mode == "Scope"
@@ -154,6 +177,7 @@ modeChanged = require(R.Scope)(
 		return data and data.sensitivity or 1
 	end
 )
+beginPlacement, finishPlacement = require(R:WaitForChild("Placement"))(ui, setMode, message)
 ui.mute.Activated:Connect(function()
 	R.Action:FireServer("Mute")
 end)
@@ -167,8 +191,13 @@ for _, name in { "Gear", "Roster", "Index", "Upgrades" } do
 end
 for id, c in ui.cards do
 	c.slot.Activated:Connect(function()
-		if mode ~= "Index" then
-			R.Action:FireServer(mode == "Upgrades" and "Upgrade" or "Slot", id)
+		if not data or data.counts[id] == 0 then
+			return
+		end
+		if mode == "Upgrades" then
+			R.Action:FireServer("Upgrade", id)
+		elseif mode == "Roster" then
+			beginPlacement(id, data)
 		end
 	end)
 end
@@ -178,10 +207,65 @@ end)
 ui.buy.Activated:Connect(function()
 	R.Action:FireServer("Buy")
 end)
+ui.weapon.Activated:Connect(function()
+	setMode("Gear")
+end)
+ui.Settings.Activated:Connect(function()
+	ui.mute.Visible = not ui.mute.Visible
+	ui.sensitivity.Visible = ui.mute.Visible
+end)
 ui.Train.Activated:Connect(function()
 	R.Action:FireServer("Train")
 end)
-R.Menu.OnClientEvent:Connect(function(name, shooter, point)
+local function startTraining(circle, point, index)
+	if mode == "Scope" or mode == "Reward" or mode == "Training" then
+		return
+	end
+	local station = workspace.Starfall.Gardens:FindFirstChild("Training" .. index)
+	if not station then
+		R.Action:FireServer("LeaveTraining")
+		return
+	end
+	setMode("Training")
+	local session = {
+		cameraType = cam.CameraType,
+		fov = cam.FieldOfView,
+		station = station,
+	}
+	training = session
+	local target = CFrame.lookAt(circle + Vector3.new(-5.6, 7.4, 10), point - Vector3.yAxis * 0.15)
+	local start = cam.CFrame
+	-- Travel to the station may put the previous camera far across the map.
+	if (start.Position - circle).Magnitude > 25 then
+		start = CFrame.lookAt(circle + Vector3.new(-7, 12, 16), point)
+	end
+	cam.CameraType = Enum.CameraType.Scriptable
+	cam.Focus = CFrame.new(point)
+	local elapsed = 0
+	session.connection = game:GetService("RunService").PreRender:Connect(function(dt)
+		if not station.Parent then
+			setMode("Home")
+			return
+		end
+		if elapsed < 0.42 then
+			elapsed += dt
+			local blend = 1 - (1 - math.min(elapsed / 0.42, 1)) ^ 3
+			cam.CFrame = start:Lerp(target, blend)
+			cam.FieldOfView = session.fov + (56 - session.fov) * blend
+		end
+		if elapsed >= 0.42 then
+			local age = math.max(0, workspace:GetServerTimeNow() - (station:GetAttribute("ShotTime") or 0))
+			local kick = if age < 0.36 then math.sin(age * 20) * math.exp(-age * 10) else 0
+			cam.CFrame = target * CFrame.Angles(0.018 * kick, 0, 0) * CFrame.new(0, 0, 0.32 * kick)
+		end
+	end)
+end
+ui.practiceLeave.Activated:Connect(function()
+	if training then
+		R.Action:FireServer("LeaveTraining")
+	end
+end)
+R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 	if name == "Trail" then
 		if not shooter then
 			return
@@ -190,8 +274,31 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point)
 		if not start then
 			return
 		end
-		local a = start.Position + Vector3.new(1, 1, -2)
-		if shooter == pl then
+		if shooter == pl and training and not muted then
+			play("Pulse")
+		end
+		local weapon = shooter.Character:FindFirstChild("Starcaster")
+		local muzzle = weapon and weapon:FindFirstChild("Muzzle")
+		if muzzle and (cam.CFrame.Position - muzzle.Position).Magnitude < 85 then
+			local flash = Instance.new("Part")
+			flash.Name = "MuzzleFlash"
+			flash.Shape = Enum.PartType.Ball
+			flash.Size = Vector3.one * 0.82
+			flash.CFrame = muzzle.CFrame * CFrame.new(0.36, 0, 0)
+			flash.Color = Color3.fromHex("fff09a")
+			flash.Material = Enum.Material.Neon
+			flash.Anchored = true
+			flash.CanCollide = false
+			flash.CanTouch = false
+			flash.CanQuery = false
+			flash.Parent = workspace
+			game:GetService("TweenService")
+				:Create(flash, TweenInfo.new(0.13), { Size = Vector3.one * 0.15, Transparency = 1 })
+				:Play()
+			game:GetService("Debris"):AddItem(flash, 0.16)
+		end
+		local a = muzzle and muzzle.Position or start.Position + Vector3.new(1, 1, -2)
+		if shooter == pl and mode == "Scope" then
 			a = Rules.origin + cam.CFrame.RightVector * 1.5 - Vector3.yAxis
 			ui.hit.Visible = true
 			task.delay(0.22, function()
@@ -208,6 +315,15 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point)
 		p.CFrame = CFrame.lookAt((a + point) / 2, point)
 		p.Parent = workspace
 		game:GetService("Debris"):AddItem(p, 0.17)
+	elseif name == "Training" then
+		startTraining(shooter, point, index)
+	elseif name == "TrainingEnd" then
+		if training then
+			training.ended = true
+			setMode("Home")
+		end
+	elseif name == "Capacity" and mode == "Home" then
+		setMode("Upgrades")
 	elseif name == "Exit" then
 		setMode("Home")
 	elseif name == "Scope" or mode == "Home" then
@@ -253,6 +369,9 @@ R.State.OnClientEvent:Connect(function(snapshot, msg, id, amount, size)
 			burst(ui.reward)
 		end
 	elseif msg then
+		if mode == "Placement" and msg == "Spirit placed" then
+			setMode("Home")
+		end
 		message(msg)
 	end
 end)
@@ -280,8 +399,7 @@ end)
 local function orient(char)
 	local root = char:WaitForChild("HumanoidRootPart")
 	if mode == "Home" then
-		cam.CFrame =
-			CFrame.lookAt(root.Position + Vector3.new(0, 7, 15), root.Position + Vector3.new(0, 0, -4))
+		cam.CFrame = CFrame.lookAt(root.Position + Vector3.new(0, 7, 15), root.Position + Vector3.new(0, 0, -4))
 	end
 end
 pl.CharacterAdded:Connect(orient)
