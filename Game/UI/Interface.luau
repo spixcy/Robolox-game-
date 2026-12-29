@@ -18,7 +18,7 @@ local function new(kind, parent, props)
 	return obj
 end
 
-local function frame(p, name, pos, size, color, alpha)
+local function frame(p, name, pos, size, color, alpha): Frame
 	return new("Frame", p, {
 		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -27,7 +27,7 @@ local function frame(p, name, pos, size, color, alpha)
 		BorderSizePixel = 0,
 		BackgroundColor3 = rgb(color or ink),
 		BackgroundTransparency = alpha or 0,
-	})
+	}) :: Frame
 end
 
 local function rounded(o, r, color, t)
@@ -63,7 +63,7 @@ local function text(p, name, str, x, y, w, h, size, color, useFredoka)
 	if useFredoka then
 		outlined(lbl, "0b0d14", math.max(1.8, size * 0.12))
 	end
-	return lbl
+	return lbl :: TextLabel
 end
 
 local function box(p, name, x, y, w, h, color, border, thickness)
@@ -451,7 +451,24 @@ function HUD.build(gui, Rules, spirit)
 
 	ui.Gear = sprite(home, "Shop", "Gear", U(0, 62, 0.5, -59), 100, 108)
 	ui.Index = sprite(home, "Index", "Index", U(0, 62, 0.5, 60), 102, 106)
-	local badge = rounded(frame(ui.Gear, "Ready", U(1, -8, 0, 11), U(0, 34, 0, 34), "ff4a52"), 17, ink, 2)
+	local gloss = rounded(frame(ui.Gear, "Shine", U(0.5, 0, 0.54, 0), U(0.91, 0, 0.83, 0), cloud), 16)
+	local shine = new("UIGradient", gloss, {
+		Rotation = 24,
+		Offset = Vector2.new(-1, 0),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.42, 1),
+			NumberSequenceKeypoint.new(0.5, 0.36),
+			NumberSequenceKeypoint.new(0.58, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	local sweep = Tween:Create(
+		shine,
+		TweenInfo.new(0.8, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false, 2.5),
+		{ Offset = Vector2.new(1, 0) }
+	)
+	local badge = rounded(frame(ui.Gear, "Ready", U(1, -8, 0, 11), U(0, 34, 0, 34), "ff4a52"), 17, ink, 2) :: Frame
 	label(badge, "Mark", "!", 0, 0, 30, 32, 27, cloud)
 	badge.Visible = false
 
@@ -462,6 +479,12 @@ function HUD.build(gui, Rules, spirit)
 		{ Rotation = 13 }
 	)
 	local function alert()
+		sweep:Cancel()
+		gloss.Visible = home.Visible and not GuiService.ReducedMotionEnabled
+		if gloss.Visible then
+			shine.Offset = Vector2.new(-1, 0)
+			sweep:Play()
+		end
 		wobble:Cancel()
 		badge.Rotation = 0
 		if home.Visible and badge.Visible and not GuiService.ReducedMotionEnabled then
@@ -471,6 +494,13 @@ function HUD.build(gui, Rules, spirit)
 	end
 	badge:GetPropertyChangedSignal("Visible"):Connect(alert)
 	home:GetPropertyChangedSignal("Visible"):Connect(alert)
+	local motionChanged = GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(alert)
+	gui.Destroying:Connect(function()
+		motionChanged:Disconnect()
+		wobble:Cancel()
+		sweep:Cancel()
+	end)
+	alert()
 
 	local function shortcut(name, caption, y)
 		local b = new("TextButton", home, {
@@ -718,14 +748,10 @@ function HUD.build(gui, Rules, spirit)
 	ui.roster = frame(panel, "Collection", U(0.5, 0, 0.5, 28), U(1, -24, 1, -72), nil, 1)
 	local function collectible(parent, name, x, y, w, h, color)
 		local card = box(parent, name, x, y, w, h, cloud, ink, 3)
-		new(
-			"UIGradient",
-			card,
-			{
-				Rotation = 90,
-				Color = ColorSequence.new(rgb(color):Lerp(rgb(cloud), 0.38), rgb(color):Lerp(rgb("312669"), 0.23)),
-			}
-		)
+		new("UIGradient", card, {
+			Rotation = 90,
+			Color = ColorSequence.new(rgb(color):Lerp(rgb(cloud), 0.38), rgb(color):Lerp(rgb("312669"), 0.23)),
+		})
 		rounded(frame(card, "Rim", U(0.5, 0, 0.5, 0), U(1, -4, 1, -4), nil, 1), 14, cloud, 1.8)
 		return card
 	end
