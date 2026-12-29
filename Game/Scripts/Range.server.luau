@@ -335,6 +335,27 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 	elseif action == "Sensitivity" then
 		data.sensitivity = if data.sensitivity == 1 then 1.4 elseif data.sensitivity > 1 then 0.65 else 1
 		send(player)
+	elseif action == "Setting" and type(arg) == "table" then
+		local key, val = arg.key, arg.value
+		if (key == "musicVolume" or key == "sfxVolume") and type(val) == "number" then
+			data[key] = math.clamp(val, 0, 1)
+			if key == "sfxVolume" then
+				data.muted = data.sfxVolume <= 0.001
+			end
+		elseif key == "sensitivity" and type(val) == "number" then
+			data.sensitivity = math.clamp(val, 0.5, 1.8)
+		elseif
+			(
+				key == "perfMode"
+				or key == "showOthers"
+				or key == "showMine"
+				or key == "normalSize"
+				or key == "trainingAnim"
+			) and type(val) == "boolean"
+		then
+			data[key] = val
+		end
+		send(player)
 	elseif action == "Best" then
 		Rules.best(data)
 		data.auto = true

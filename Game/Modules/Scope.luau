@@ -21,7 +21,11 @@ return function(ui, player, getMode, setMode, sound, settings)
 	end
 	local function magnify(i)
 		zoom = math.clamp(i, 1, 3)
-		ui.zoom.Text = "Zoom   " .. zoom .. "×"
+		ui.zoom.Text = "Zoom " .. zoom .. "×"
+		if ui.zoomThumb then
+			local pct = (zoom - 1) / 2
+			ui.zoomThumb.Position = UDim2.fromScale(0.5,1-pct)
+		end
 	end
 	local function move(dx, dy)
 		if not live() then
@@ -51,11 +55,14 @@ return function(ui, player, getMode, setMode, sound, settings)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local desktop = UIS.PreferredInput == mouse and not UIS.TouchEnabled
 		ui.fire.Visible = not desktop or UIS.TouchEnabled
-		ui.zoom.Visible = not desktop or UIS.TouchEnabled
-		ui.quit.Visible = not desktop or UIS.TouchEnabled
+		ui.zoom.Visible = true
+		if ui.zoomBar then
+			ui.zoomBar.Visible = true
+		end
+		ui.quit.Visible = true
 		ui.readout.Help.Text = (desktop and not UIS.TouchEnabled)
-				and "LMB  Fire    •    Wheel  Zoom    •    Q  Leave"
-			or "Drag to aim   /   Fire at the center"
+				and "LMB Fire   •   Wheel Zoom   •   Shift Steady   •   Q Leave"
+			or "Drag to aim   •   Tap Fire   •   Use slider to zoom"
 		if available() and desktop then
 			UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
 			UIS.MouseIconEnabled = false
@@ -178,10 +185,30 @@ return function(ui, player, getMode, setMode, sound, settings)
 		end
 	end
 	ui.quit.Activated:Connect(leave)
-	ui.close.Activated:Connect(leave)
+	ui.close.Activated:Connect(function()
+		if getMode() == "Scope" then
+			leave()
+		else
+			setMode("Home")
+		end
+	end)
 	ui.fire.Activated:Connect(shoot)
 	ui.dismiss.Activated:Connect(advance)
 	ui.zoom.Activated:Connect(toggleZoom)
+	if ui.zoomUp then
+		ui.zoomUp.Activated:Connect(function()
+			if live() then
+				magnify(zoom + 1)
+			end
+		end)
+	end
+	if ui.zoomDown then
+		ui.zoomDown.Activated:Connect(function()
+			if live() then
+				magnify(zoom - 1)
+			end
+		end)
+	end
 	ui.tap.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 and not UIS.TouchEnabled then
 			shoot()

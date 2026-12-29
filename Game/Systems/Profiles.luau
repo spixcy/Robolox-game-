@@ -34,6 +34,28 @@ function Profiles.open(player)
 		d.levels[i] = d.levels[i] or 0
 		d.sizes[i] = d.sizes[i] or 1
 	end
+	local d = profile.Data
+	if d.musicVolume == nil then
+		d.musicVolume = 1
+	end
+	if d.sfxVolume == nil then
+		d.sfxVolume = d.muted and 0 or 1
+	end
+	if d.perfMode == nil then
+		d.perfMode = false
+	end
+	if d.showOthers == nil then
+		d.showOthers = true
+	end
+	if d.showMine == nil then
+		d.showMine = true
+	end
+	if d.normalSize == nil then
+		d.normalSize = false
+	end
+	if d.trainingAnim == nil then
+		d.trainingAnim = true
+	end
 	profile.OnSessionEnd:Connect(function()
 		if player.Parent == Players then
 			player:Kick("Garden session closed. Please rejoin.")

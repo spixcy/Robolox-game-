@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local pl = Players.LocalPlayer
 local R = game.ReplicatedStorage:WaitForChild("Starfall")
 local Rules = require(R:WaitForChild("Rules"))
@@ -13,6 +14,7 @@ require(R.Parade)()
 require(R:WaitForChild("TrainingEffects"))()
 local burst = require(R.Burst)
 local play = require(R.Effects)(gui)
+
 local limit = Instance.new("Part")
 limit.Name = "RangeLimit"
 limit.Anchored = true
@@ -24,8 +26,9 @@ limit.Color = Color3.fromHex("ff5067")
 limit.Material = Enum.Material.Neon
 limit.Transparency = 0.15
 limit.Parent = workspace
+
 local boundary = Instance.new("BillboardGui")
-boundary.Size = UDim2.fromOffset(112, 21)
+boundary.Size = UDim2.fromOffset(118, 24)
 boundary.StudsOffsetWorldSpace = Vector3.new(-14, 1, 0)
 boundary.Enabled = false
 boundary.Parent = limit
@@ -33,17 +36,41 @@ local caption = Instance.new("TextLabel")
 caption.Size = UDim2.fromScale(1, 1)
 caption.BackgroundColor3 = Color3.fromHex("ad234b")
 caption.TextColor3 = Color3.new(1, 1, 1)
-caption.Font = Enum.Font.GothamBold
-caption.TextSize = 12
+caption.Font = Enum.Font.FredokaOne
+caption.TextSize = 13
 caption.Text = "MAX RANGE"
 caption.Parent = boundary
-local muted = false
+local capCorner = Instance.new("UICorner")
+capCorner.CornerRadius = UDim.new(0, 6)
+capCorner.Parent = caption
+
 local mode = "Home"
 local training
-
 local modeChanged, beginPlacement, finishPlacement
 local data
 local serial = 0
+local savedShadows = Lighting.GlobalShadows
+
+local HEADER_THEMES = {
+	Settings = { "SETTINGS", "e466ff", "9026d8" },
+	Gear = { "STARCASTER SHOP", "ff6c96", "d1295c" },
+	Roster = { "INVENTORY", "2cebd2", "109db3" },
+	Index = { "SPIRIT INDEX", "49a8ff", "1f62d8" },
+	Upgrades = { "GARDEN UPGRADES", "ffda4b", "e28812" },
+}
+
+local function formatNumber(n)
+	n = math.floor(n or 0)
+	if n >= 1e9 then
+		return string.format("%.2fB", n / 1e9)
+	elseif n >= 1e6 then
+		return string.format("%.2fM", n / 1e6)
+	elseif n >= 1e3 then
+		return string.format("%.1fK", n / 1e3)
+	end
+	return tostring(n)
+end
+
 local function message(str)
 	serial += 1
 	local ticket = serial
@@ -55,18 +82,72 @@ local function message(str)
 		end
 	end)
 end
+
+local function sfxVolume()
+	if not data then
+		return 1
+	end
+	if data.muted then
+		return 0
+	end
+	return data.sfxVolume ~= nil and data.sfxVolume or 1
+end
+
+local function applyDisplaySettings()
+	if not data then
+		return
+	end
+	-- Performance Mode
+	Lighting.GlobalShadows = if data.perfMode then false else savedShadows
+	-- Garden display visibility & normal size
+	local gardens = workspace:FindFirstChild("Starfall") and workspace.Starfall:FindFirstChild("Gardens")
+	if gardens then
+		for i = 1, 4 do
+			local lot = gardens:FindFirstChild("Lot" .. i)
+			local display = gardens:FindFirstChild("Display" .. i)
+			if lot and display then
+				local isMine = lot:GetAttribute("OwnerId") == pl.UserId
+				local visible = if isMine then (data.showMine ~= false) else (data.showOthers ~= false)
+				for _, model in ipairs(display:GetChildren()) do
+					if model:IsA("Model") then
+						for _, part in ipairs(model:GetDescendants()) do
+							if part:IsA("BasePart") then
+								part.LocalTransparencyModifier = visible and 0 or 1
+							elseif part:IsA("BillboardGui") then
+								part.Enabled = visible
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 local function refresh()
 	if not data then
 		return
 	end
-	muted = data.muted
-	ui.mute.Text = muted and "SFX   OFF" or "SFX   ON"
-	ui.sensitivity.Text = "Speed  " .. math.round(data.sensitivity * 100) .. "%"
-	ui.gems.Text = tostring(data.gems)
+	-- Sync Settings controls
+	local sc = ui.settingsControls
+	if sc then
+		sc.sfxVolume.set(sfxVolume(), false)
+		local sens = data.sensitivity or 1
+		sc.sensitivity.set(math.clamp((sens - 0.5) / 1.3, 0, 1), false)
+		sc.perfMode.set(data.perfMode == true)
+		sc.showOthers.set(data.showOthers ~= false)
+		sc.showMine.set(data.showMine ~= false)
+		sc.trainingAnim.set(data.trainingAnim ~= false)
+	end
+	applyDisplaySettings()
+
+	ui.mute.Text = sfxVolume() <= 0 and "SFX OFF" or "SFX ON"
+	ui.sensitivity.Text = "Speed " .. math.round((data.sensitivity or 1) * 100) .. "%"
+	ui.gems.Text = formatNumber(data.gems)
 	ui.best.Visible = mode ~= "Index"
 	ui.best.Text = if mode ~= "Upgrades"
 		then "Auto • equip best"
-		elseif data.capacity < 8 then "Grow garden   •   " .. (data.capacity - 5) * 3 .. " gems"
+		elseif data.capacity < 8 then "Grow garden • " .. (data.capacity - 5) * 3 .. " gems"
 		else "Garden at full capacity"
 	ui.summary.Visible = mode == "Index"
 	local found = 0
@@ -76,45 +157,48 @@ local function refresh()
 		end
 	end
 	ui.summary.Text = found
-		.. " / 8 discovered     •     "
+		.. " / 8 discovered   •   "
 		.. data.shots
-		.. " catches     •     "
+		.. " catches   •   "
 		.. data.attempts
 		.. " shots"
 	limit.Position = Vector3.new(0, 0.18, -data.range)
-	ui.cash.Text = "$" .. data.cash
-	ui.rate.Text = "Garden   +" .. Rules.rate(data) .. " coins/s"
-	ui.range.Text = tostring(data.range)
+	ui.cash.Text = "$" .. formatNumber(data.cash)
+	ui.rate.Text = "+" .. formatNumber(Rules.rate(data)) .. "/s"
+	ui.range.Text = formatNumber(data.range)
 	local points = data.trainingPoints or 0
 	local rank = Rules.trainingRank(points)
+	if ui.rankBadgeText then
+		ui.rankBadgeText.Text = "RANK " .. rank .. " • " .. formatNumber(points) .. " PTS"
+	end
 	ui.practiceRange.Text = "RANK " .. rank .. "   /   " .. points .. " PTS"
 	ui.practiceHits.Text = data.range .. " STUDS    •    +" .. Rules.pointsPerHit .. " PTS / HIT"
-	ui.practiceCharge.Size = UDim2.fromOffset(142 * (points % Rules.pointsPerRank) / Rules.pointsPerRank, 5)
+	ui.practiceCharge.Size = UDim2.fromScale((points % Rules.pointsPerRank) / Rules.pointsPerRank, 1)
 	ui.practiceStatus.Text = (Rules.pointsPerRank - points % Rules.pointsPerRank) .. " TO RANK " .. (rank + 1)
 	ui.gear.Text = Rules.gear[data.level] .. "  •  Rank " .. rank
 	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " spirits"
 	ui.status.Text = string.upper(Rules.gear[data.level]) .. "   /   " .. data.range .. " STUDS"
-	ui.buy.Text = Rules.cost[data.level] and "Upgrade  •  " .. Rules.cost[data.level] .. " coins"
-		or "All gear unlocked"
+	ui.buy.Text = Rules.cost[data.level] and "Upgrade • " .. Rules.cost[data.level] .. " coins" or "All gear unlocked"
 	for id, c in ui.cards do
 		local count = data.counts[id]
 		local unlocked = count > 0
 		c.port.ImageColor3 = Color3.fromHex(unlocked and "ffffff" or "131732")
-		c.name.Text = unlocked and Rules.heroes[id][1] .. "   ×" .. count or "???"
+		c.name.Text = unlocked and Rules.heroes[id][1] .. " ×" .. count or "???"
 		local equipped = table.find(data.slots, id)
 		c.slot.BackgroundColor3 = Color3.fromHex(equipped and "ffcc44" or "28e0cc")
-		c.slot.Text = unlocked and ((equipped and "Manage" or "Place") .. "  +" .. Rules.earn(data, id) .. "/s")
+		c.slot.Text = unlocked and ((equipped and "Manage" or "Place") .. " +" .. Rules.earn(data, id) .. "/s")
 			or Rules.heroes[id][6]
 		c.slot.Active = mode ~= "Index" and unlocked
 		if mode == "Index" then
 			c.slot.BackgroundColor3 = Color3.fromHex(Rules.colors[id])
 			c.slot.Text = Rules.ranks[id]
 		elseif mode == "Upgrades" and unlocked then
-			c.name.Text = Rules.heroes[id][1] .. "   Lv " .. (data.levels[id] + 1)
-			c.slot.Text = "Level up   " .. (data.levels[id] + 1) * 40
+			c.name.Text = Rules.heroes[id][1] .. " Lv " .. (data.levels[id] + 1)
+			c.slot.Text = "Lv Up  " .. (data.levels[id] + 1) * 40
 		end
 	end
 end
+
 local function setMode(nextMode)
 	if mode == "Placement" then
 		finishPlacement()
@@ -143,15 +227,16 @@ local function setMode(nextMode)
 	game:GetService("ProximityPromptService").Enabled = mode == "Home"
 	ui.mask.Enabled = mode == "Scope"
 	ui.scope.Visible = mode == "Scope"
-	ui.shade.Visible = mode == "Roster" or mode == "Gear" or mode == "Index" or mode == "Upgrades"
+	local isModal = mode == "Roster" or mode == "Gear" or mode == "Index" or mode == "Upgrades" or mode == "Settings"
+	ui.shade.Visible = isModal
 	ui.shop.Visible = mode == "Gear"
-	ui.roster.Visible = mode ~= "Gear"
-	ui.heading.Text = ({
-		Gear = "STARCASTER   /   GEAR",
-		Roster = "INVENTORY",
-		Index = "SPIRIT INDEX",
-		Upgrades = "GARDEN UPGRADES",
-	})[mode] or ""
+	ui.settingsBody.Visible = mode == "Settings"
+	ui.roster.Visible = mode == "Roster" or mode == "Index" or mode == "Upgrades"
+	local theme = HEADER_THEMES[mode]
+	if theme then
+		ui.heading.Text = theme[1]
+		ui.headerGrad.Color = ColorSequence.new(Color3.fromHex(theme[2]), Color3.fromHex(theme[3]))
+	end
 	refresh()
 	ui.reward.Visible = mode == "Reward"
 	ui.halo.Visible = ui.reward.Visible
@@ -161,6 +246,7 @@ local function setMode(nextMode)
 	end
 	modeChanged(mode)
 end
+
 modeChanged = require(R.Scope)(
 	ui,
 	pl,
@@ -169,26 +255,42 @@ modeChanged = require(R.Scope)(
 	end,
 	setMode,
 	function(n)
-		if not muted then
-			play(n)
+		local vol = sfxVolume()
+		if vol > 0 then
+			play(n, vol)
 		end
 	end,
 	function()
 		return data and data.sensitivity or 1
 	end
 )
+
 beginPlacement, finishPlacement = require(R:WaitForChild("Placement"))(ui, setMode, message)
+
+ui.onSettingChanged(function(key, val)
+	if data then
+		data[key] = val
+		if key == "sfxVolume" then
+			data.muted = val <= 0.001
+		end
+	end
+	applyDisplaySettings()
+	R.Action:FireServer("Setting", { key = key, value = val })
+end)
+
 ui.mute.Activated:Connect(function()
 	R.Action:FireServer("Mute")
 end)
 ui.sensitivity.Activated:Connect(function()
 	R.Action:FireServer("Sensitivity")
 end)
-for _, name in { "Gear", "Roster", "Index", "Upgrades" } do
+
+for _, name in { "Gear", "Roster", "Index", "Upgrades", "Settings" } do
 	ui[name].Activated:Connect(function()
-		setMode(name)
+		setMode(mode == name and "Home" or name)
 	end)
 end
+
 for id, c in ui.cards do
 	c.slot.Activated:Connect(function()
 		if not data or data.counts[id] == 0 then
@@ -201,6 +303,7 @@ for id, c in ui.cards do
 		end
 	end)
 end
+
 ui.best.Activated:Connect(function()
 	R.Action:FireServer(mode == "Upgrades" and "Expand" or "Best")
 end)
@@ -210,13 +313,10 @@ end)
 ui.weapon.Activated:Connect(function()
 	setMode("Gear")
 end)
-ui.Settings.Activated:Connect(function()
-	ui.mute.Visible = not ui.mute.Visible
-	ui.sensitivity.Visible = ui.mute.Visible
-end)
 ui.Train.Activated:Connect(function()
 	R.Action:FireServer("Train")
 end)
+
 local function startTraining(circle, point, index)
 	if mode == "Scope" or mode == "Reward" or mode == "Training" then
 		return
@@ -235,7 +335,6 @@ local function startTraining(circle, point, index)
 	training = session
 	local target = CFrame.lookAt(circle + Vector3.new(-5.6, 7.4, 10), point - Vector3.yAxis * 0.15)
 	local start = cam.CFrame
-	-- Travel to the station may put the previous camera far across the map.
 	if (start.Position - circle).Magnitude > 25 then
 		start = CFrame.lookAt(circle + Vector3.new(-7, 12, 16), point)
 	end
@@ -254,17 +353,20 @@ local function startTraining(circle, point, index)
 			cam.FieldOfView = session.fov + (56 - session.fov) * blend
 		end
 		if elapsed >= 0.42 then
+			local useAnim = not data or data.trainingAnim ~= false
 			local age = math.max(0, workspace:GetServerTimeNow() - (station:GetAttribute("ShotTime") or 0))
-			local kick = if age < 0.36 then math.sin(age * 20) * math.exp(-age * 10) else 0
+			local kick = if useAnim and age < 0.36 then math.sin(age * 20) * math.exp(-age * 10) else 0
 			cam.CFrame = target * CFrame.Angles(0.018 * kick, 0, 0) * CFrame.new(0, 0, 0.32 * kick)
 		end
 	end)
 end
+
 ui.practiceLeave.Activated:Connect(function()
 	if training then
 		R.Action:FireServer("LeaveTraining")
 	end
 end)
+
 R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 	if name == "Trail" then
 		if not shooter then
@@ -274,12 +376,14 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 		if not start then
 			return
 		end
-		if shooter == pl and training and not muted then
-			play("Pulse")
+		local vol = sfxVolume()
+		if shooter == pl and training and vol > 0 then
+			play("Pulse", vol)
 		end
+		local useAnim = not data or data.trainingAnim ~= false
 		local weapon = shooter.Character:FindFirstChild("Starcaster")
 		local muzzle = weapon and weapon:FindFirstChild("Muzzle")
-		if muzzle and (cam.CFrame.Position - muzzle.Position).Magnitude < 85 then
+		if useAnim and muzzle and (cam.CFrame.Position - muzzle.Position).Magnitude < 85 then
 			local flash = Instance.new("Part")
 			flash.Name = "MuzzleFlash"
 			flash.Shape = Enum.PartType.Ball
@@ -330,12 +434,14 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 		setMode(name)
 	end
 end)
+
 R.State.OnClientEvent:Connect(function(snapshot, msg, id, amount, size)
 	data = snapshot
 	refresh()
 	if id then
-		if not muted then
-			play("Chime")
+		local vol = sfxVolume()
+		if vol > 0 then
+			play("Chime", vol)
 		end
 		if mode ~= "Scope" then
 			message(Rules.heroes[id][1] .. "   +" .. amount .. " coins")
@@ -375,6 +481,7 @@ R.State.OnClientEvent:Connect(function(snapshot, msg, id, amount, size)
 		message(msg)
 	end
 end)
+
 task.spawn(function()
 	local deck = workspace:WaitForChild("Starfall"):WaitForChild("FiringLine")
 	local sign = deck:WaitForChild("RangeSign")
@@ -387,7 +494,7 @@ task.spawn(function()
 	while task.wait(0.08) do
 		local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
 		local near = root and root.Position.Z < 21 and math.abs(root.Position.X) < 32
-		ui.prompt.Visible = near == true
+		ui.prompt.Visible = near == true and mode == "Home"
 		for _, tag in sign:GetChildren() do
 			tag.Enabled = mode == "Home" and not near
 		end
@@ -396,6 +503,7 @@ task.spawn(function()
 		end
 	end
 end)
+
 local function orient(char)
 	local root = char:WaitForChild("HumanoidRootPart")
 	if mode == "Home" then
