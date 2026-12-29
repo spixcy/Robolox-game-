@@ -2,7 +2,7 @@
 local RunService = game:GetService("RunService")
 local headParts = { Head = true, Stitch = true, Brim = true, Crown = true, Band = true }
 local ready = Color3.fromHex("ff0814")
-local active = Color3.fromHex("ff4820")
+local active = Color3.fromHex("ff1024")
 local flash = Color3.fromHex("fff5c6")
 
 local started = false
@@ -59,7 +59,8 @@ local function bind(station, index)
 		local tint = ready:Lerp(active, blend):Lerp(flash, wave * 0.46)
 		circle.Color = tint
 		circle.Transparency = 1 - blend * 0.055 - wave * 0.16
-		local orbit = center * CFrame.Angles(0, t * 0.64, 0)
+		-- Reduce epoch seconds before CFrame converts the angle to single precision.
+		local orbit = center * CFrame.Angles(0, (t * 0.64) % (2 * math.pi), 0)
 		for i, size in dashes do
 			local dash = parts[i]
 			frames[i] = orbit * rest[i]

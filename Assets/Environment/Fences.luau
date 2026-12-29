@@ -20,21 +20,39 @@ local function build(i)
 		p.Size = V(w, h, d)
 		p.CFrame = C(lot.Position + V(x, y + 0.5, z))
 		p.Color = rgb(color)
-		p.Material = Enum.Material.Wood
+		p.Material = Enum.Material.Plastic
+		if name == "Rail" or name == "Post" or name == "Cap" then
+			p.TopSurface = Enum.SurfaceType.Studs
+			p.FrontSurface = Enum.SurfaceType.Studs
+			p.BackSurface = Enum.SurfaceType.Studs
+			p.LeftSurface = Enum.SurfaceType.Studs
+			p.RightSurface = Enum.SurfaceType.Studs
+		end
 		p.Parent = fence
 		return p
 	end
 	local function post(x, z, gate)
-		local h = gate and 4.9 or 3.85
-		piece("Post", x, h / 2, z, 1.24, h, 1.24, gate and "89442a" or "b86a36", true)
-		piece("Shoe", x, 0.28, z, 1.45, 0.56, 1.45, "774129")
-		piece("Cap", x, h + 0.15, z, 1.56, 0.32, 1.56, "ffbf58")
-		piece("Crown", x, h + 0.4, z, 1.16, 0.19, 1.16, "ffe29b")
+		local h = gate and 5 or 4
+		piece("Post", x, h / 2, z, 1.25, h, 1.25, gate and "934828" or "d38a48", true)
+		if gate then
+			piece("Shoe", x, 0.28, z, 1.45, 0.56, 1.45, "774129")
+			piece("Cap", x, h + 0.15, z, 1.56, 0.32, 1.56, "ffbf58")
+		end
 	end
 	local function bay(x, z, length, side)
-		for _, y in { 1.18, 2.8 } do
-			local w, d = length - 1.24, 0.52
-			piece("Rail", x, y, z, side and d or w, 0.75, side and w or d, y > 2 and "f4ba6a" or "dc9148", true)
+		for _, y in { 1, 3 } do
+			local w, d = length - 1.25, 0.74
+			piece(
+				"Rail",
+				x,
+				y,
+				z,
+				side and d or w,
+				1,
+				side and w or d,
+				y > 2 and "ffc476" or "f3ad5a",
+				true
+			)
 		end
 	end
 	for x = -24, 24, 8 do
@@ -65,7 +83,7 @@ local function build(i)
 			l.Name = name
 			l.Text = str
 			l.TextSize = fontSize
-			l.Font = Enum.Font.GothamBlack
+			l.Font = Enum.Font.FredokaOne
 			l.TextColor3 = rgb("fff9e9")
 			l.BackgroundTransparency = 1
 			l.Position = UDim2.fromOffset(48, y)

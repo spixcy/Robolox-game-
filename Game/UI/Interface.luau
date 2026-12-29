@@ -400,15 +400,13 @@ function HUD.build(gui, Rules, spirit)
 
 	local home = frame(screen, "Home", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
 	ui.home = home
-	local touch = UIS.TouchEnabled
 
 	local function label(parent, name, value, x, y, w, h, size, color)
 		local o = text(parent, name, value, x, y, w, h, size, color, true)
 		return o
 	end
 
-	-- Wallet and quick settings sit above the touch joystick on small screens.
-	local wallet = frame(home, "Wallet", U(0, touch and 231 or 114, 1, -86), U(0, 212, 0, 142), nil, 1)
+	local wallet = frame(home, "Wallet", U(0, 114, 1, -86), U(0, 212, 0, 142), nil, 1)
 	local function stat(key, name, y, color)
 		local icon = sprite(wallet, key, key, U(0, 24, 0.5, y), 40, 40, true)
 		local value = label(wallet, name, "0", 0, y, 148, 36, 30, color)
@@ -429,7 +427,7 @@ function HUD.build(gui, Rules, spirit)
 	ui.rate = label(wallet, "Rate", "+0/s", 0, 72, 210, 24, 17, "8bff5e")
 	ui.rate.TextXAlignment = Enum.TextXAlignment.Left
 
-	ui.gear = label(home, "Gear", "Scout • Rank 1", 0, 0, 200, 22, 16, gold)
+	ui.gear = label(home, "EquippedGear", "Scout • Rank 1", 0, 0, 200, 22, 16, gold)
 	ui.gear.Position = U(0.5, 0, 1, -96)
 	local slotFrame = rounded(frame(home, "WeaponSlot", U(0.5, 0, 1, -48), U(0, 74, 0, 74), ink, 0.38), 14, ink, 3)
 	ui.weapon = sprite(slotFrame, "Weapon", "Weapon", U(0.5, 0, 0.5, 0), 74, 74)
@@ -525,10 +523,20 @@ function HUD.build(gui, Rules, spirit)
 	ui.Upgrades = shortcut("Upgrades", "Upgrades", 65)
 	sprite(ui.Upgrades, "Gem", "Crystal", U(0.5, 0, 0.5, -17), 74, 74, true)
 	ui.Train = button(home, "Train", "Train", 0, 0, 104, 40, pink, "ff8cad", "e03667")
-	ui.Train.Position = U(1, -64, 0.5, 151)
 	ui.rankBadgeText = label(home, "RankLabel", "RANK 1 • 0 PTS", 0, 0, 202, 32, 18, cloud)
-	ui.rankBadgeText.Position = U(1, touch and -215 or -111, 1, -23)
 	ui.rankBadgeText.TextXAlignment = Enum.TextXAlignment.Right
+	-- Touch controls can appear after the HUD loads, including when switching simulator profiles.
+	local function reserveThumbSpace()
+		local touch = UIS.TouchEnabled
+		wallet.Position = U(0, touch and 263 or 114, 1, -86)
+		ui.rankBadgeText.Position = U(1, touch and -258 or -111, 1, -23)
+		ui.Train.Position = U(1, -64, 0.5, touch and -151 or 151)
+	end
+	reserveThumbSpace()
+	local inputChanged = UIS:GetPropertyChangedSignal("TouchEnabled"):Connect(reserveThumbSpace)
+	gui.Destroying:Connect(function()
+		inputChanged:Disconnect()
+	end)
 
 	-- Legacy quick-access stubs kept hidden so older code references never error
 	ui.mute = button(home, "Mute", "SFX ON", 0, 0, 100, 32, cloud)

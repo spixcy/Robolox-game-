@@ -89,7 +89,8 @@ local function letterbox(parent)
 		banner.Position = UDim2.fromScale(0.5 + math.max(0, 0.23 - remaining) ^ 2 * 18, 0.775)
 		scale.Scale = 1 - (1 - pop) ^ 2 * (1 - 3.3 * pop)
 		fade.BackgroundColor3 = if t < 0.2 then Color3.new() else Color3.new(1, 0.98, 0.87)
-		fade.BackgroundTransparency = math.clamp(math.min(t / 0.15, 0.24 + math.abs(remaining - 0.12) / 0.13), 0, 1)
+		fade.BackgroundTransparency =
+			math.clamp(math.min(t / 0.15, 0.24 + math.abs(remaining - 0.12) / 0.13), 0, 1)
 	end
 end
 
@@ -110,9 +111,9 @@ return function(ui, player, getMode, setMode, sound, settings)
 		-- Cut around the shooter instead of flying through their head or the edge pylons.
 		if remaining > 0.47 then
 			local push = 1 - (1 - t / Rules.readyTime) ^ 3
-			local focus = pos + V(0.22, 0.71 + 0.18 * push, -0.93)
+			local focus = pos + V(0.22, 0.58 + 0.14 * push, -0.93)
 			cam.Focus = CFrame.new(focus)
-			cam.CFrame = CFrame.lookAt(pos + V(3.5 + push, 0.86 + push * 0.55, -7.2 + push * 2.35), focus)
+			cam.CFrame = CFrame.lookAt(pos + V(3.6 + push, 1.02 + push * 0.58, -8.3 + push * 1.65), focus)
 			cam.FieldOfView = 51 - 6 * push
 		elseif remaining > 0.12 then
 			local look = pos + V(0, 0.65, -10)

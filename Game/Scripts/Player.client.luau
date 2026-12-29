@@ -185,11 +185,14 @@ local function refresh()
 	ui.practiceRange.Text = "RANK " .. rank .. "   /   " .. points .. " PTS"
 	ui.practiceHits.Text = data.range .. " STUDS    •    +" .. Rules.pointsPerHit .. " PTS / HIT"
 	ui.practiceCharge.Size = UDim2.fromScale((points % Rules.pointsPerRank) / Rules.pointsPerRank, 1)
-	ui.practiceStatus.Text = (Rules.pointsPerRank - points % Rules.pointsPerRank) .. " TO RANK " .. (rank + 1)
+	ui.practiceStatus.Text = (Rules.pointsPerRank - points % Rules.pointsPerRank)
+		.. " TO RANK "
+		.. (rank + 1)
 	ui.gear.Text = Rules.gear[data.level] .. "  •  Rank " .. rank
 	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " spirits"
 	ui.status.Text = string.upper(Rules.gear[data.level]) .. "   /   " .. data.range .. " STUDS"
-	ui.buy.Text = Rules.cost[data.level] and "Upgrade • " .. Rules.cost[data.level] .. " coins" or "All gear unlocked"
+	ui.buy.Text = Rules.cost[data.level] and "Upgrade • " .. Rules.cost[data.level] .. " coins"
+		or "All gear unlocked"
 	ui.updateProgress(data)
 	for id, c in ui.cards do
 		local count = data.counts[id]
@@ -198,7 +201,8 @@ local function refresh()
 		c.name.Text = unlocked and Rules.heroes[id][1] .. " ×" .. count or "???"
 		local equipped = table.find(data.slots, id)
 		c.slot.BackgroundColor3 = Color3.fromHex(equipped and "ffcc44" or "28e0cc")
-		c.slot.Text = unlocked and ((equipped and "Manage" or "Place") .. " +" .. Rules.earn(data, id) .. "/s")
+		c.slot.Text = unlocked
+				and ((equipped and "Manage" or "Place") .. " +" .. Rules.earn(data, id) .. "/s")
 			or Rules.heroes[id][6]
 		c.slot.Active = mode ~= "Index" and unlocked
 		if mode == "Index" then
@@ -232,6 +236,16 @@ local function setMode(nextMode)
 		end
 	end
 	mode = nextMode
+	local deck = workspace.Starfall:FindFirstChild("LaunchDeck")
+	if deck then
+		for _, name in { "Gear", "Roster" } do
+			local sign = deck:FindFirstChild(name)
+			local tag = sign and sign:FindFirstChild("Tag")
+			if tag then
+				tag.Enabled = mode == "Home"
+			end
+		end
+	end
 	ui.practice.Visible = mode == "Training"
 	ui.toast.Visible = false
 	ui.home.Visible = mode == "Home"
@@ -239,7 +253,11 @@ local function setMode(nextMode)
 	game:GetService("ProximityPromptService").Enabled = mode == "Home"
 	ui.mask.Enabled = mode == "Scope"
 	ui.scope.Visible = mode == "Scope"
-	local isModal = mode == "Roster" or mode == "Gear" or mode == "Index" or mode == "Upgrades" or mode == "Settings"
+	local isModal = mode == "Roster"
+		or mode == "Gear"
+		or mode == "Index"
+		or mode == "Upgrades"
+		or mode == "Settings"
 	ui.shade.Visible = isModal
 	ui.shop.Visible = mode == "Gear"
 	ui.settingsBody.Visible = mode == "Settings"
@@ -345,7 +363,7 @@ local function startTraining(circle, point, index)
 		station = station,
 	}
 	training = session
-	local target = CFrame.lookAt(circle + Vector3.new(-4.6, 5.9, 7.6), point - Vector3.yAxis * 0.15)
+	local target = CFrame.lookAt(circle + Vector3.new(-5.1, 6.65, 9.8), point + Vector3.yAxis * 0.46)
 	local start = cam.CFrame
 	if (start.Position - circle).Magnitude > 25 then
 		start = CFrame.lookAt(circle + Vector3.new(-7, 12, 16), point)
@@ -378,7 +396,7 @@ local function showPoints(station)
 	tag.Name = "PracticePoints"
 	tag.Adornee = station.Dummy.Bullseye
 	tag.Size = UDim2.fromOffset(130, 42)
-	tag.StudsOffsetWorldSpace = Vector3.new(1.8, 0.35, 0)
+	tag.StudsOffsetWorldSpace = Vector3.new(-2, 0.35, 0)
 	tag.AlwaysOnTop = true
 	local points = Instance.new("TextLabel")
 	points.BackgroundTransparency = 1
@@ -395,7 +413,7 @@ local function showPoints(station)
 	stroke.Parent = points
 	tag.Parent = gui.Parent
 	local tween = game:GetService("TweenService")
-	tween:Create(tag, TweenInfo.new(0.55), { StudsOffsetWorldSpace = Vector3.new(2.5, 2.4, 0) }):Play()
+	tween:Create(tag, TweenInfo.new(0.55), { StudsOffsetWorldSpace = Vector3.new(-2.6, 2.4, 0) }):Play()
 	tween:Create(points, TweenInfo.new(0.21, Enum.EasingStyle.Back), { TextSize = 34, Rotation = 5 }):Play()
 	local fade = TweenInfo.new(0.2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, 0.35)
 	tween:Create(points, fade, { TextTransparency = 1 }):Play()
@@ -552,7 +570,8 @@ end)
 local function orient(char)
 	local root = char:WaitForChild("HumanoidRootPart")
 	if mode == "Home" then
-		cam.CFrame = CFrame.lookAt(root.Position + Vector3.new(0, 7, 15), root.Position + Vector3.new(0, 0, -4))
+		cam.CFrame =
+			CFrame.lookAt(root.Position + Vector3.new(0, 7, 15), root.Position + Vector3.new(0, 0, -4))
 	end
 end
 pl.CharacterAdded:Connect(orient)

@@ -53,12 +53,6 @@
         },
         "TrainingEffects": {
           "$path": "Game/Modules/TrainingEffects.luau"
-        },
-        "SunleafAtlas": {
-          "$path": "Assets/Meshes/Sunleaf/Atlas.luau"
-        },
-        "BlushAtlas": {
-          "$path": "Assets/Meshes/Blush/Atlas.luau"
         }
       }
     },
@@ -99,9 +93,6 @@
         "$ignoreUnknownInstances": true,
         "Player": {
           "$path": "Game/Scripts/Player.client.luau"
-        },
-        "Grove": {
-          "$path": "Game/Scripts/Grove.client.luau"
         }
       }
     }
