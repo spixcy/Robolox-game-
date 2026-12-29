@@ -55,16 +55,6 @@ return function(parent, key, name, pos, w, h, decor)
 		t.TextScaled = true
 		t.Parent = b
 	end
-	if not decor then
-		local scale = Instance.new("UIScale")
-		scale.Parent = b
-		b.MouseEnter:Connect(function()
-			scale.Scale = 1.045
-		end)
-		b.MouseLeave:Connect(function()
-			scale.Scale = 1
-		end)
-	end
 	b.Parent = parent
 	return b
 end

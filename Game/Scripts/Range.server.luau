@@ -51,13 +51,37 @@ local function kick(player)
 	end
 	local info = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true)
 	tween:Create(grip, info, { C1 = CFrame.new(0.24, 0, 0) * CFrame.Angles(0, 0, -0.085) }):Play()
-	local torso = grip.Part0
-	for _, side in { "Left", "Right" } do
-		local target = torso:FindFirstChild("Grip" .. side)
-		if target then
-			tween:Create(target, info, { Position = target.Position + Vector3.new(0, 0.09, 0.18) }):Play()
-		end
+	tween:Create(gun.Bolt.Slide, info, { C1 = CFrame.new(0.31, 0, 0) }):Play()
+end
+
+-- Hand targets travel with the weapon. The support hand works the sliding bolt.
+local function draw(gun, onLine)
+	local grip = gun.Grip
+	local aim = grip.C0
+	grip.C0 = CFrame.new(0.84, -0.27, -1.35) * CFrame.Angles(0, math.pi / 2, -0.6)
+	if not onLine then
+		tween:Create(grip, TweenInfo.new(0.24), { C0 = aim }):Play()
+		return
 	end
+	local load = CFrame.new(0.48, 0.46, -1.85) * CFrame.Angles(0, math.pi / 2 + 0.48, -0.09)
+	tween:Create(grip, TweenInfo.new(0.34, Enum.EasingStyle.Back), { C0 = load }):Play()
+	task.delay(Rules.rackTime - 0.2, function()
+		if not gun.Parent then
+			return
+		end
+		tween
+			:Create(gun.Bolt.Slide, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				C1 = CFrame.new(0.58, 0, 0),
+			})
+			:Play()
+	end)
+	task.delay(Rules.rackTime, function()
+		if not gun.Parent then
+			return
+		end
+		tween:Create(gun.Bolt.Slide, TweenInfo.new(0.1), { C1 = CFrame.identity }):Play()
+		tween:Create(grip, TweenInfo.new(0.38, Enum.EasingStyle.Back), { C0 = aim }):Play()
+	end)
 end
 local function equip(player)
 	local char = player.Character
@@ -77,46 +101,38 @@ local function equip(player)
 	end
 	for _, side in { "Right", "Left" } do
 		local control = hum:FindFirstChild("Grip" .. side)
-		local target = torso:FindFirstChild("Grip" .. side)
 		if control then
 			control:Destroy()
-		end
-		if target then
-			target:Destroy()
 		end
 	end
 	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 	if (profiles[player].anchor or profiles[player].training) and hand then
-		for _, side in { "Right", "Left" } do
-			local upper = char:FindFirstChild(side .. "UpperArm")
-			if upper then
-				local target = Instance.new("Attachment")
-				target.Name = "Grip" .. side
-				target.Position = if side == "Right"
-					then Vector3.new(0.78, 0.32, -1.15)
-					else Vector3.new(0.26, 0.43, -2.1)
-				target.Parent = torso
-				local control = Instance.new("IKControl")
-				control.Name = target.Name
-				control.Type = Enum.IKControlType.Position
-				control.ChainRoot = upper
-				control.EndEffector = char[side .. "Hand"]
-				control.Target = target
-				control.SmoothTime = 0.12
-				control.Weight = 0
-				control.Parent = hum
-				tween:Create(control, TweenInfo.new(0.2), { Weight = 1 }):Play()
-			end
-		end
 		local gun = lens(
 			char,
 			torso.CFrame * CFrame.new(0.71, 0.8, -1.9) * CFrame.Angles(0, math.pi / 2, 0),
 			profiles[player].data.level,
 			torso
 		)
-		local rest = gun.Grip.C0
-		gun.Grip.C0 = CFrame.new(0.84, -0.27, -1.35) * CFrame.Angles(0, math.pi / 2, -0.6)
-		tween:Create(gun.Grip, TweenInfo.new(0.24, Enum.EasingStyle.Quad), { C0 = rest }):Play()
+		for _, side in { "Right", "Left" } do
+			local upper = char:FindFirstChild(side .. "UpperArm")
+			if upper then
+				local target = Instance.new("Attachment")
+				target.Name = "Grip" .. side
+				target.Position = if side == "Right" then Vector3.new(-0.68, -0.53, 0) else Vector3.new(0, -0.1, -0.38)
+				target.Parent = if side == "Right" then gun.Grip.Part1 else gun.Bolt
+				local control = Instance.new("IKControl")
+				control.Name = target.Name
+				control.Type = Enum.IKControlType.Position
+				control.ChainRoot = upper
+				control.EndEffector = char[side .. "Hand"]
+				control.Target = target
+				control.SmoothTime = 0.045
+				control.Weight = 0
+				control.Parent = hum
+				tween:Create(control, TweenInfo.new(0.2), { Weight = 1 }):Play()
+			end
+		end
+		draw(gun, profiles[player].anchor ~= nil)
 		return
 	end
 	lens(char, torso.CFrame * CFrame.new(0, 0, 0.94) * CFrame.Angles(0, 0, 0.8), profiles[player].data.level, torso)
@@ -334,6 +350,27 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 		send(player)
 	elseif action == "Sensitivity" then
 		data.sensitivity = if data.sensitivity == 1 then 1.4 elseif data.sensitivity > 1 then 0.65 else 1
+		send(player)
+	elseif action == "Setting" and type(arg) == "table" then
+		local key, val = arg.key, arg.value
+		if (key == "musicVolume" or key == "sfxVolume") and type(val) == "number" then
+			data[key] = math.clamp(val, 0, 1)
+			if key == "sfxVolume" then
+				data.muted = data.sfxVolume <= 0.001
+			end
+		elseif key == "sensitivity" and type(val) == "number" then
+			data.sensitivity = math.clamp(val, 0.5, 1.8)
+		elseif
+			(
+				key == "perfMode"
+				or key == "showOthers"
+				or key == "showMine"
+				or key == "normalSize"
+				or key == "trainingAnim"
+			) and type(val) == "boolean"
+		then
+			data[key] = val
+		end
 		send(player)
 	elseif action == "Best" then
 		Rules.best(data)

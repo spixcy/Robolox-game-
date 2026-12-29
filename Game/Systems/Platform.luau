@@ -1,4 +1,5 @@
 local R = game.ReplicatedStorage.Starfall
+local Rules = require(R.Rules)
 local Platform = {}
 function Platform.inside(pos)
 	return math.abs(pos.X) <= 29 and pos.Z <= 6 and pos.Z >= -1 and pos.Y >= 3 and pos.Y < 17
@@ -52,7 +53,7 @@ function Platform.step(player, p, root, equip)
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.Anchored = true
 	root.CFrame = CFrame.new(pos.X, 6.55, 3.7)
-	p.fire = os.clock() + 0.72
+	p.fire = os.clock() + Rules.readyTime
 	equip(player)
 	R.Menu:FireClient(player, "Scope")
 end
