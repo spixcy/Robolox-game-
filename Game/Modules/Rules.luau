@@ -17,15 +17,15 @@ Rules.depth = { 34, 47, 59, 71, 88, 104, 123, 142, 165, 174, 184, 192, 202, 211,
 Rules.ranks = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Secret" }
 Rules.colors = { "d9e8ff", "64ffba", "54cfff", "bc99ff", "ffe043", "ff84bb", "92fff5", "ff735a" }
 Rules.sizes = { "Normal", "Large", "Huge", "Colossal" }
+Rules.pointsPerHit = 20
+Rules.pointsPerRank = 200
+function Rules.trainingRank(points)
+	return 1 + math.floor(points / Rules.pointsPerRank)
+end
 function Rules.earn(p, id)
 	return math.floor(
-		Rules.income(id, p.counts[id])
-			* (1 + 0.2 * ((p.sizes[id] or 1) - 1))
-			* (1 + 0.25 * (p.levels[id] or 0))
+		Rules.income(id, p.counts[id]) * (1 + 0.2 * ((p.sizes[id] or 1) - 1)) * (1 + 0.25 * (p.levels[id] or 0))
 	)
-end
-function Rules.stand(i, j)
-	return i * 32 - 80 + ((j - 1) % 4 - 1.5) * 6.85, if j <= 4 then 52 else 62
 end
 function Rules.hero(id)
 	return math.ceil(id / 2)

@@ -1,5 +1,5 @@
 local HUD = {}
-local ink, cloud, aqua, gold, pink, violet = "121937", "ffffff", "27eed1", "ffcd44", "ff658a", "9a86ff"
+local ink, cloud, aqua, gold, pink = "121937", "ffffff", "27eed1", "ffcd44", "ff658a"
 local rgb = Color3.fromHex
 local U = UDim2.new
 local function new(kind, parent, props)
@@ -24,11 +24,7 @@ end
 local function rounded(o, r, color, t)
 	new("UICorner", o, { CornerRadius = UDim.new(0, r) })
 	if color then
-		new(
-			"UIStroke",
-			o,
-			{ Color = rgb(color), Thickness = t or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }
-		)
+		new("UIStroke", o, { Color = rgb(color), Thickness = t or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	end
 	return o
 end
@@ -90,11 +86,8 @@ local function preview(parent, hero, x, y, w, h)
 		LightColor = rgb("ffeecc"),
 		LightDirection = Vector3.new(1, -2, 1),
 	})
-	local cam = new(
-		"Camera",
-		v,
-		{ CFrame = CFrame.lookAt(Vector3.new(2, 2, -12), Vector3.new(0, 0.85, 0)), FieldOfView = 34 }
-	)
+	local cam =
+		new("Camera", v, { CFrame = CFrame.lookAt(Vector3.new(2, 2, -12), Vector3.new(0, 0.85, 0)), FieldOfView = 34 })
 	v.CurrentCamera = cam
 	hero.Parent = v
 	return v
@@ -113,42 +106,83 @@ function HUD.build(gui, Rules, spirit)
 	resize()
 	local home = frame(screen, "Home", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
 	ui.home = home
-	local left = box(home, "Wallet", 0, 0, 206, 111)
-	left.Position = U(0, 123, 1, -75)
-	ui.cash = text(left, "Coins", "", 0, -30, 200, 33, 23, gold)
-	ui.gems = text(left, "Gems", "", 0, 29, 200, 22, 14, violet)
-	ui.rate = text(left, "Rate", "", 0, 1, 200, 24, 15, aqua)
-	local right = box(home, "Reach", 0, 0, 204, 78)
-	right.Position = U(1, -123, 1, -60)
-	if game.UserInputService.TouchEnabled then
-		right.Position = U(1, -146, 0.5, 0)
-		left.Position = U(0.5, 0, 1, -68)
+	local sprite = require(script.Parent.Sprites)
+	local touch = game.UserInputService.TouchEnabled
+	local function label(parent, name, value, x, y, w, h, size, color)
+		local o = text(parent, name, value, x, y, w, h, size, color)
+		o.Font = Enum.Font.FredokaOne
+		new("UIStroke", o, { Thickness = math.max(2, size * 0.13), Color = rgb("130f1b") })
+		return o
 	end
-	ui.range = text(right, "Range", "", 0, -14, 202, 30, 21, aqua)
-	ui.gear = text(right, "Gear", "", 0, 14, 200, 23, 14)
-	ui.prompt = box(home, "Boundary", 0, 0, 306, 46)
-	ui.prompt.Position = U(0.5, 0, 0, 44)
-	text(ui.prompt, "Step", "CROSS THE LINE TO SCOPE", 0, 0, 300, 40, 17, gold)
+	local wallet = frame(home, "Wallet", U(0, touch and 238 or 92, 1, -75), U(0, 164, 0, 134), nil, 1)
+	local function stat(key, name, y, color)
+		sprite(wallet, key, key, U(0.5, -59, 0.5, y), 38, 38, true)
+		local o = label(wallet, name, "", 40, y, 154, 36, 27, color)
+		o.TextXAlignment = Enum.TextXAlignment.Left
+		return o
+	end
+	ui.gems = stat("Gem", "Gems", -39, "78dfff")
+	ui.range = stat("Range", "Range", 0, "ff5942")
+	ui.cash = stat("Cash", "Coins", 39, cloud)
+	ui.gear = label(home, "Gear", "", 0, 0, 160, 20, 15, cloud)
+	ui.gear.Position = U(0.5, 0, 1, -91)
+	ui.weapon = sprite(home, "Weapon", "Weapon", U(0.5, 0, 1, -45), 72, 72)
+	ui.rate = label(home, "Rate", "", 0, 0, 175, 20, 16, "9bff75")
+	ui.rate.Position = U(0, touch and 231 or 85, 1, -14)
+	ui.prompt = box(home, "Boundary", 0, 0, 294, 42)
+	ui.prompt.Position = U(0.5, 0, 0, 38)
+	text(ui.prompt, "Step", "CROSS THE LINE TO SCOPE", 0, 0, 290, 40, 16, gold)
 	ui.prompt.Visible = false
-	for i, a in
-		{
-			{ "Gear", "Gear shop", gold },
-			{ "Roster", "Inventory", aqua },
-			{ "Index", "Index", violet },
-			{ "Train", "Train  +20", pink },
-			{ "Upgrades", "Upgrades", cloud },
-		}
-	do
-		local b = button(home, a[1], a[2], 0, 0, 132, 42, a[3])
-		b.Position = U(0, 88, 0.5, (i - 3) * 52 - 22)
-		ui[a[1]] = b
-	end
-	ui.mute = button(home, "Mute", "SFX   ON", 0, 0, 91, 34, cloud)
-	ui.mute.TextSize = 13
-	ui.sensitivity = button(home, "Sensitivity", "Speed 100%", 0, 0, 119, 34, aqua)
-	ui.sensitivity.TextSize = 13
-	ui.sensitivity.Position = U(1, -77, 0, 79)
-	ui.mute.Position = U(1, -68, 0, 33)
+	ui.Gear = sprite(home, "Shop", "Gear", U(0, 62, 0.5, -64), 97, 102)
+	ui.Index = sprite(home, "Index", "Index", U(0, 62, 0.5, 42), 97, 102)
+	ui.Settings = sprite(home, "Cog", "Settings", U(0, 35, 0, 32), 48, 48)
+	ui.Roster = button(home, "Roster", "Inventory", 0, 0, 146, 44, aqua)
+	ui.Roster.Position = U(1, -90, 0.5, -22)
+	local portrait = preview(ui.Roster, spirit(1), 0, -65, 100, 99)
+	portrait.ZIndex = 2
+	ui.capacity = label(home, "Capacity", "", 0, 0, 156, 28, 18, cloud)
+	ui.capacity.Position = U(1, -90, 0.5, 20)
+	ui.Upgrades = button(home, "Upgrades", "Upgrades", 0, 0, 146, 40, gold)
+	ui.Upgrades.Position = U(1, -90, 0.5, 64)
+	ui.Train = button(home, "Train", "Find training", 0, 0, 146, 40, pink)
+	ui.Train.Position = U(1, -90, 0.5, 116)
+	ui.mute = button(home, "Mute", "SFX ON", 0, 0, 100, 32, cloud)
+	ui.mute.Position = U(0, 123, 0, 32)
+	ui.sensitivity = button(home, "Sensitivity", "Speed", 0, 0, 125, 32, aqua)
+	ui.sensitivity.Position = U(0, 250, 0, 32)
+	ui.mute.Visible = false
+	ui.sensitivity.Visible = false
+
+	ui.placement = frame(screen, "Placement", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
+	ui.placement.Visible = false
+	local tools = box(ui.placement, "Tools", 0, 0, 404, 62)
+	tools.Position = U(0.5, 0, 1, -42)
+	ui.cancel = button(tools, "Cancel", "Back", -128, 0, 108, 40, cloud)
+	ui.rotate = button(tools, "Rotate", "Rotate", 0, 0, 118, 40, gold)
+	ui.confirm = button(tools, "Confirm", "Place", 128, 0, 110, 40, aqua)
+	local hint = box(ui.placement, "Instructions", 0, 0, 362, 42)
+	hint.Position = U(0.5, 0, 0, 32)
+	ui.hint = text(hint, "Hint", "", 0, 0, 354, 40, 17)
+	ui.remove = button(ui.placement, "Remove", "Remove", 0, 0, 122, 40, pink)
+	ui.remove.Position = U(1, -82, 0, 32)
+
+	local practice = frame(screen, "Training", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
+	ui.practice = practice
+	practice.Visible = false
+	local trainingPanel = box(practice, "Score", 0, 0, 326, 72)
+	trainingPanel.Position = U(0.5, 0, 0, 48)
+	ui.practiceRange = text(trainingPanel, "Range", "", 0, -14, 308, 32, 19, gold)
+	ui.practiceHits = text(trainingPanel, "Hits", "", 0, 15, 308, 24, 15, aqua)
+	ui.practiceLeave = button(practice, "Leave", "Leave", 0, 0, 130, 44, pink)
+	ui.practiceLeave.Position = U(0, 88, 0, 48)
+	local instruction = box(practice, "Instruction", 0, 0, 328, 40)
+	instruction.Position = U(0.5, 0, 1, -34)
+	text(instruction, "Guide", "Auto fire   •   Walk out to stop", 0, 0, 310, 30, 16)
+	local load = box(practice, "RankProgress", 0, 0, 158, 43)
+	load.Position = U(1, -103, 0, 48)
+	ui.practiceStatus = text(load, "Status", "", 0, -4, 152, 27, 16, cloud)
+	ui.practiceCharge = rounded(frame(load, "Charge", U(0, 8, 1, -8), U(0, 142, 0, 5), aqua), 3)
+	ui.practiceCharge.AnchorPoint = Vector2.new(0, 0.5)
 	local scope = frame(screen, "Scope", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
 	ui.scope = scope
 	scope.Visible = false
@@ -176,28 +210,16 @@ function HUD.build(gui, Rules, spirit)
 		frame(glass, "Hair", U(0.5 + s * 0.3, 0, 0.5, 0), U(0.4, 0, 0, 2))
 		frame(glass, "Hair", U(0.5, 0, 0.5 + s * 0.3, 0), U(0, 2, 0.4, 0))
 		for i = 1, 7 do
-			frame(
-				glass,
-				"Tick",
-				U(0.5 + s * (0.1 + 0.04 * i), 0, 0.5, 0),
-				U(0, 2, 0, i % 2 == 0 and 14 or 8)
-			)
+			frame(glass, "Tick", U(0.5 + s * (0.1 + 0.04 * i), 0, 0.5, 0), U(0, 2, 0, i % 2 == 0 and 14 or 8))
 		end
 	end
 	rounded(frame(glass, "Reticle", U(0.5, 0, 0.5, 0), U(0, 24, 0, 24), nil, 1), 50, ink, 2)
 	rounded(frame(glass, "Dot", U(0.5, 0, 0.5, 0), U(0, 6, 0, 6), pink), 50, cloud, 1)
-	ui.tap = new(
-		"TextButton",
-		mask,
-		{ Name = "Sight", BackgroundTransparency = 1, Text = "", Size = U(1, 0, 1, 0) }
-	)
-	ui.quit = button(scope, "Exit", "Exit   [Q]", 0, 0, 126, 45, cloud)
-	ui.quit.Position = U(0, 93, 0.72, 0)
-	ui.fire = button(scope, "Fire", "FIRE", 0, 0, 134, 68, pink)
-	ui.fire.TextSize = 25
-	ui.fire.Position = U(1, -106, 0.55, 0)
-	ui.zoom = button(scope, "Zoom", "Zoom   1×", 0, 0, 124, 46, aqua)
-	ui.zoom.Position = U(0, 93, 0.5, 0)
+	ui.tap = new("TextButton", mask, { Name = "Sight", BackgroundTransparency = 1, Text = "", Size = U(1, 0, 1, 0) })
+	ui.quit = sprite(scope, "Leave", "Exit", U(0, 95, 1, -50), 143, 55)
+	ui.fire = sprite(scope, "Fire", "Fire", U(1, -110, 0.5, 60), 170, 170)
+	ui.zoom = button(scope, "Zoom", "Zoom 1×", 0, 0, 95, 36, aqua)
+	ui.zoom.Position = U(0, 75, 0.5, 0)
 	ui.readout = box(scope, "Readout", 0, 0, 312, 49)
 	ui.readout.Position = U(0.5, 0, 0, 32)
 	ui.status = text(ui.readout, "Info", "", 0, -9, 310, 20, 16, aqua)
@@ -216,15 +238,8 @@ function HUD.build(gui, Rules, spirit)
 	ui.close = button(panel, "Close", "×", 297, -194, 44, 40, pink)
 	ui.roster = frame(panel, "Collection", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
 	for id, h in Rules.heroes do
-		local card = box(
-			ui.roster,
-			h[1],
-			(id - 1) % 4 * 161 - 241.5,
-			math.floor((id - 1) / 4) * 159 - 81,
-			153,
-			146,
-			"28345b"
-		)
+		local card =
+			box(ui.roster, h[1], (id - 1) % 4 * 161 - 241.5, math.floor((id - 1) / 4) * 159 - 81, 153, 146, "28345b")
 		local port = preview(card, spirit(id), 0, -31, 90, 80)
 		local name = text(card, "Hero", h[1], 0, 16, 150, 22, 14)
 		local slot = button(card, "Equip", "", 0, 46, 134, 31, aqua)
@@ -291,6 +306,7 @@ function HUD.build(gui, Rules, spirit)
 	ui.toast = box(screen, "Tip", 0, 0, 354, 44)
 	ui.toast.Position = U(0.5, 0, 0.79, 0)
 	ui.message = text(ui.toast, "Message", "", 0, 0, 350, 42, 16, gold)
+	ui.message.TextWrapped = true
 	ui.toast.Visible = false
 	return ui
 end

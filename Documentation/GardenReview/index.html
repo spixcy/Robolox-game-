@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Starfall Range | Garden review</title>
+<style>body{max-width:1100px;margin:auto;padding:4vw;background:#101929;color:#fff4d3;font:17px/1.55 system-ui}h1{font-size:clamp(32px,5vw,68px);margin:0}h2,b{color:#66e6bd}section{margin:3em 0}div{display:flex;gap:1%}figure{width:49.5%;margin:0}img,input{width:100%;accent-color:#66e6bd}article{position:relative}article img+img{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}summary{cursor:pointer;color:#66e6bd}</style>
+<b>STARFALL RANGE / STUDIO REVIEW</b><h1>Four living gardens</h1>
+<p>Each plot grew from 30 × 24 to 48 × 40 studs. Select a comparison to drag the divider across matching camera views.</p>
+<main></main>
+<h2>Verification and limits</h2>
+<p>12 progression tests passed. Studio simulations covered 32 spirits and four training stations. Separate networked clients, mobile performance and cloud saves remain unverified. The checked-in place predates the changes. Sync the mapped scripts and run Gardens, Fences, Training and Finish from Assets/Environment in that order in Edit mode on a copy of the place.</p>
+<script>
+const photo=k=>'<img loading="lazy" alt="'+k+'" src="images/'+k+'.jpg">'
+for(const [key,title,note] of [
+['plots','Top-down layout','Four independent lots with wider paths and clear entrances.'],
+['gate','Open interiors','Fixed stands gave way to free placement and wandering.'],
+['rail','Fence line','Paired rails, capped posts and interactive gate signs.'],
+['practice','Practice stations','The shared targets moved to individual outdoor stations.'],
+['light','Afternoon light','Longer shadows and native grass, sandstone and wood.'],
+['map','Full map','The expanded plaza keeps the original shooting lane.']]){
+const a=photo('before'+key),b=photo('after'+key)
+document.querySelector('main').insertAdjacentHTML('beforeend','<section><h2>'+title+'</h2>'+note+'<div><figure>Before'+a+'</figure><figure>After'+b+'</figure></div><details><summary>Drag to compare</summary><article>'+b+a+'</article><input aria-label="'+title+'" type="range" oninput="this.previousElementSibling.lastElementChild.style.clipPath=\'inset(0 \'+(100-this.value)+\'% 0 0)\'"></details></section>')
+}
+for(const [k,t] of [['afterrow','Garden row'],['afterdetail','Gate upgrades'],['afterdummy','Outward-facing target'],['playactive','Continuous auto fire · 20 points per hit'],['playplace','Placement preview']])document.querySelector('main').insertAdjacentHTML('beforeend','<h2>'+t+'</h2>'+photo(k))
+</script>
