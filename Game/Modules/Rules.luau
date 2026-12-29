@@ -1,5 +1,7 @@
 local Rules = {}
 Rules.origin = Vector3.new(0, 10, 2)
+Rules.rackTime = 0.66
+Rules.readyTime = 1.6
 Rules.heroes = {
 	-- Name, coat, visor, scarf, income per second, tier, silhouette
 	{ "Pip", "ff672c", "ffe767", "ffe1b5", 3, "Meadow", "Fox" },

@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local CollectionService = game:GetService("CollectionService")
 local pl = Players.LocalPlayer
 local R = game.ReplicatedStorage:WaitForChild("Starfall")
 local Rules = require(R:WaitForChild("Rules"))
@@ -93,12 +94,22 @@ local function sfxVolume()
 	return data.sfxVolume ~= nil and data.sfxVolume or 1
 end
 
+local function applyDust(emitter)
+	if emitter:IsA("ParticleEmitter") then
+		emitter.Enabled = not (data and data.perfMode)
+	end
+end
+CollectionService:GetInstanceAddedSignal("StarfallDust"):Connect(applyDust)
+
 local function applyDisplaySettings()
 	if not data then
 		return
 	end
 	-- Performance Mode
 	Lighting.GlobalShadows = if data.perfMode then false else savedShadows
+	for _, emitter in CollectionService:GetTagged("StarfallDust") do
+		applyDust(emitter)
+	end
 	-- Garden display visibility & normal size
 	local gardens = workspace:FindFirstChild("Starfall") and workspace.Starfall:FindFirstChild("Gardens")
 	if gardens then
@@ -179,6 +190,7 @@ local function refresh()
 	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " spirits"
 	ui.status.Text = string.upper(Rules.gear[data.level]) .. "   /   " .. data.range .. " STUDS"
 	ui.buy.Text = Rules.cost[data.level] and "Upgrade • " .. Rules.cost[data.level] .. " coins" or "All gear unlocked"
+	ui.updateProgress(data)
 	for id, c in ui.cards do
 		local count = data.counts[id]
 		local unlocked = count > 0
@@ -333,7 +345,7 @@ local function startTraining(circle, point, index)
 		station = station,
 	}
 	training = session
-	local target = CFrame.lookAt(circle + Vector3.new(-5.6, 7.4, 10), point - Vector3.yAxis * 0.15)
+	local target = CFrame.lookAt(circle + Vector3.new(-4.6, 5.9, 7.6), point - Vector3.yAxis * 0.15)
 	local start = cam.CFrame
 	if (start.Position - circle).Magnitude > 25 then
 		start = CFrame.lookAt(circle + Vector3.new(-7, 12, 16), point)
@@ -361,6 +373,36 @@ local function startTraining(circle, point, index)
 	end)
 end
 
+local function showPoints(station)
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "PracticePoints"
+	tag.Adornee = station.Dummy.Bullseye
+	tag.Size = UDim2.fromOffset(130, 42)
+	tag.StudsOffsetWorldSpace = Vector3.new(1.8, 0.35, 0)
+	tag.AlwaysOnTop = true
+	local points = Instance.new("TextLabel")
+	points.BackgroundTransparency = 1
+	points.Size = UDim2.fromScale(1, 1)
+	points.Font = Enum.Font.FredokaOne
+	points.TextSize = 28
+	points.TextColor3 = Color3.fromHex("ff4b58")
+	points.Text = "+" .. Rules.pointsPerHit
+	points.Rotation = -9
+	points.Parent = tag
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromHex("280f26")
+	stroke.Thickness = 3
+	stroke.Parent = points
+	tag.Parent = gui.Parent
+	local tween = game:GetService("TweenService")
+	tween:Create(tag, TweenInfo.new(0.55), { StudsOffsetWorldSpace = Vector3.new(2.5, 2.4, 0) }):Play()
+	tween:Create(points, TweenInfo.new(0.21, Enum.EasingStyle.Back), { TextSize = 34, Rotation = 5 }):Play()
+	local fade = TweenInfo.new(0.2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, 0.35)
+	tween:Create(points, fade, { TextTransparency = 1 }):Play()
+	tween:Create(stroke, fade, { Transparency = 1 }):Play()
+	game:GetService("Debris"):AddItem(tag, 0.56)
+end
+
 ui.practiceLeave.Activated:Connect(function()
 	if training then
 		R.Action:FireServer("LeaveTraining")
@@ -381,6 +423,9 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 			play("Pulse", vol)
 		end
 		local useAnim = not data or data.trainingAnim ~= false
+		if shooter == pl and training and useAnim and training.station.Parent then
+			showPoints(training.station)
+		end
 		local weapon = shooter.Character:FindFirstChild("Starcaster")
 		local muzzle = weapon and weapon:FindFirstChild("Muzzle")
 		if useAnim and muzzle and (cam.CFrame.Position - muzzle.Position).Magnitude < 85 then

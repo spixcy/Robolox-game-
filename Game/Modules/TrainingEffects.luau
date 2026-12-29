@@ -1,8 +1,8 @@
 -- Client cosmetics for the hinged straw target. The server owns the hit clock.
 local RunService = game:GetService("RunService")
 local headParts = { Head = true, Stitch = true, Brim = true, Crown = true, Band = true }
-local ready = Color3.fromHex("ff243b")
-local active = Color3.fromHex("ffb329")
+local ready = Color3.fromHex("ff0814")
+local active = Color3.fromHex("ff4820")
 local flash = Color3.fromHex("fff5c6")
 
 local started = false
@@ -15,7 +15,7 @@ local function bind(station, index)
 	local hinge = CFrame.new(dummy:WaitForChild("Trim").Position) * CFrame.Angles(0, math.pi, 0)
 	local neck = CFrame.new(dummy:WaitForChild("Scarf").Position - hinge.Position)
 	local parts, rest, head, frames, dashes = {}, {}, {}, {}, {}
-	local diameter = circle.Size
+	local center = CFrame.new(circle.Position)
 	local original = bull.Color
 	-- Leave the server's collider exactly where it is, even during knockdown.
 	local wood = post:Clone()
@@ -31,9 +31,13 @@ local function bind(station, index)
 			rest[#parts] = (if head[#parts] then hinge * neck else hinge):ToObjectSpace(part.CFrame)
 		end
 	end
+	-- The server still checks the fixed radius. Only the decorative dashes rotate.
+	local bodyCount = #parts
 	for _, part in station:GetChildren() do
 		if part.Name == "Dash" then
-			dashes[part] = part.Size
+			table.insert(parts, part)
+			rest[#parts] = center:ToObjectSpace(part.CFrame)
+			dashes[#parts] = part.Size
 		end
 	end
 	local blend, elapsed = 0, 0
@@ -43,7 +47,7 @@ local function bind(station, index)
 		end
 		local distance = (camera - circle.Position).Magnitude
 		elapsed += dt
-		if distance > 140 or elapsed < (if distance > 55 then 1 / 12 else 1 / 60) then
+		if distance > 180 or elapsed < (if distance > 55 then 1 / 24 else 1 / 60) then
 			return true
 		end
 		local target = if station:GetAttribute("Active") then 1 else 0
@@ -53,14 +57,14 @@ local function bind(station, index)
 		local pulse = 0.5 + 0.5 * math.sin(t * 3.8)
 		local wave = 4 * blend * (1 - blend)
 		local tint = ready:Lerp(active, blend):Lerp(flash, wave * 0.46)
-		local scale = 0.96 + 0.04 * pulse + wave * 0.11
-		circle.Size = Vector3.new(diameter.X, diameter.Y * scale, diameter.Z * scale)
 		circle.Color = tint
-		circle.Transparency = 0.91 - pulse * 0.13 - blend * 0.15 - wave * 0.16
-		for dash, size in dashes do
+		circle.Transparency = 1 - blend * 0.055 - wave * 0.16
+		local orbit = center * CFrame.Angles(0, t * 0.64, 0)
+		for i, size in dashes do
+			local dash = parts[i]
+			frames[i] = orbit * rest[i]
 			dash.Color = tint
-			dash.Size = size * (0.95 + 0.07 * pulse + blend * 0.12 + wave * 0.1)
-			dash.Transparency = (1 - pulse) * 0.22
+			dash.Size = size * (0.91 + 0.045 * pulse + blend * 0.06 + wave * 0.12)
 		end
 
 		-- Sample each animation from its rest pose so hits cannot stack or drift.
@@ -70,7 +74,7 @@ local function bind(station, index)
 		local sway = math.sin(t * 1.6) * 0.022 + kick * 0.08
 		local body = hinge * CFrame.Angles(pitch, 0, sway)
 		local hat = body * neck * CFrame.Angles(kick * 0.13, math.sin(t * 1.3) * 0.065, -sway * 0.6)
-		for i in parts do
+		for i = 1, bodyCount do
 			frames[i] = (if head[i] then hat else body) * rest[i]
 		end
 		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)

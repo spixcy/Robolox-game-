@@ -6,10 +6,126 @@ local Rules = require(R.Rules)
 local V = Vector3.new
 local K = Enum.KeyCode
 local mouse = Enum.PreferredInput.KeyboardAndMouse
+
+local function eject(gun)
+	local bolt = gun and gun:FindFirstChild("Bolt")
+	if not bolt then
+		return
+	end
+	local shell = Instance.new("Part")
+	shell.Name = "SpentStar"
+	shell.Shape = Enum.PartType.Cylinder
+	shell.Size = V(0.47, 0.19, 0.19)
+	shell.Color = Color3.fromHex("ffae15")
+	shell.Material = Enum.Material.Neon
+	shell.CanTouch = false
+	shell.CanCollide = false
+	shell.CanQuery = false
+	shell.CastShadow = false
+	shell.CFrame = bolt.CFrame * CFrame.new(0, 0.45, 0.45)
+	shell.Parent = workspace
+	shell.AssemblyLinearVelocity = V(9, 13, -2)
+	shell.AssemblyAngularVelocity = V(8, 12, 18)
+	game:GetService("Debris"):AddItem(shell, 0.45)
+end
+
+local function letterbox(parent)
+	local overlay = Instance.new("ScreenGui")
+	overlay.Name = "StarcasterDraw"
+	overlay.ResetOnSpawn = false
+	overlay.ScreenInsets = Enum.ScreenInsets.None
+	overlay.DisplayOrder = 3
+	overlay.Enabled = false
+	local bars = {}
+	for i = 0, 1 do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0, i)
+		bar.Position = UDim2.fromScale(0, i)
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = Color3.fromHex("080b18")
+		bar.Parent = overlay
+		table.insert(bars, bar)
+	end
+	local banner = Instance.new("TextLabel")
+	banner.Name = "Charged"
+	banner.AnchorPoint = Vector2.new(0.5, 0.5)
+	banner.BackgroundColor3 = Color3.fromHex("151324")
+	banner.BackgroundTransparency = 0.12
+	banner.BorderSizePixel = 0
+	banner.Text = "STARCASTER READY!"
+	banner.Font = Enum.Font.FredokaOne
+	banner.TextScaled = true
+	banner.TextColor3 = Color3.fromHex("ffdb43")
+	banner.Size = UDim2.fromScale(0.68, 0.085)
+	banner.Rotation = -4
+	banner.Parent = overlay
+	local max = Instance.new("UISizeConstraint")
+	max.MaxSize = Vector2.new(364, 48)
+	max.Parent = banner
+	local trim = Instance.new("UIStroke")
+	trim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	trim.Color = banner.TextColor3
+	trim.Thickness = 3
+	trim.Parent = banner
+	local scale = Instance.new("UIScale")
+	scale.Parent = banner
+	local fade = Instance.new("Frame")
+	fade.BorderSizePixel = 0
+	fade.Size = UDim2.fromScale(1, 1)
+	fade.ZIndex = 2
+	fade.Parent = overlay
+	overlay.Parent = parent
+	return function(t)
+		overlay.Enabled = t ~= nil
+		if not t then
+			return
+		end
+		local remaining = Rules.readyTime - t
+		for _, bar in bars do
+			bar.Size = UDim2.fromScale(1, 0.093 * math.clamp(remaining / 0.22, 0, 1))
+		end
+		local pop = math.clamp((t - Rules.rackTime - 0.08) / 0.23, 0, 1)
+		banner.Visible = pop > 0
+		banner.Position = UDim2.fromScale(0.5 + math.max(0, 0.23 - remaining) ^ 2 * 18, 0.775)
+		scale.Scale = 1 - (1 - pop) ^ 2 * (1 - 3.3 * pop)
+		fade.BackgroundColor3 = if t < 0.2 then Color3.new() else Color3.new(1, 0.98, 0.87)
+		fade.BackgroundTransparency = math.clamp(math.min(t / 0.15, 0.24 + math.abs(remaining - 0.12) / 0.13), 0, 1)
+	end
+end
+
 return function(ui, player, getMode, setMode, sound, settings)
 	local cam = workspace.CurrentCamera
 	local zoom, yaw, pitch, kick, held, stamina, stick = 1, 0, -0.135, 0, false, 1, Vector2.zero
 	local saved, deadline, last, focused = nil, 0, 0, true
+	local drawOverlay = letterbox(ui.mask.Parent)
+	local function drawCamera(root, remaining)
+		local t = Rules.readyTime - remaining
+		drawOverlay(t)
+		if t >= Rules.rackTime and not saved.loaded then
+			saved.loaded = true
+			sound("Reload")
+			eject(root.Parent:FindFirstChild("Starcaster"))
+		end
+		local pos = root.Position
+		-- Cut around the shooter instead of flying through their head or the edge pylons.
+		if remaining > 0.47 then
+			local push = 1 - (1 - t / Rules.readyTime) ^ 3
+			local focus = pos + V(0.22, 0.71 + 0.18 * push, -0.93)
+			cam.Focus = CFrame.new(focus)
+			cam.CFrame = CFrame.lookAt(pos + V(3.5 + push, 0.86 + push * 0.55, -7.2 + push * 2.35), focus)
+			cam.FieldOfView = 51 - 6 * push
+		elseif remaining > 0.12 then
+			local look = pos + V(0, 0.65, -10)
+			local side = if pos.X > 22 then -1 else 1
+			cam.Focus = CFrame.new(look)
+			cam.CFrame = CFrame.lookAt(pos + V(side * 1.65, 2, 1.6 + remaining * 5), look)
+			cam.FieldOfView = 49 + remaining * 20
+		else
+			cam.CFrame = CFrame.new(Rules.origin) * CFrame.fromOrientation(pitch, yaw, 0)
+			cam.Focus = cam.CFrame * CFrame.new(0, 0, -80)
+			cam.FieldOfView = 44 + remaining * 60
+		end
+	end
 	local function scoped()
 		return getMode() == "Scope"
 	end
@@ -24,7 +140,7 @@ return function(ui, player, getMode, setMode, sound, settings)
 		ui.zoom.Text = "Zoom " .. zoom .. "×"
 		if ui.zoomThumb then
 			local pct = (zoom - 1) / 2
-			ui.zoomThumb.Position = UDim2.fromScale(0.5,1-pct)
+			ui.zoomThumb.Position = UDim2.fromScale(0.5, 1 - pct)
 		end
 	end
 	local function move(dx, dy)
@@ -72,14 +188,12 @@ return function(ui, player, getMode, setMode, sound, settings)
 		if remaining > 0 and root then
 			ui.mask.Enabled = false
 			ui.scope.Visible = false
-			local pos = root.Position
-			local intro = CFrame.lookAt(pos + V(4 + remaining * 6, 1, -7), pos + V(0, 0.4, 0))
-			cam.CFrame = intro:Lerp(
-				CFrame.new(Rules.origin) * CFrame.fromOrientation(pitch, yaw, 0),
-				math.clamp(1 - remaining / 0.22, 0, 1)
-			)
-			cam.FieldOfView = 57
+			drawCamera(root, remaining)
 			return
+		end
+		if not saved.ready then
+			drawOverlay(nil)
+			saved.ready = true
 		end
 		ui.mask.Enabled = true
 		ui.scope.Visible = true
@@ -126,13 +240,14 @@ return function(ui, player, getMode, setMode, sound, settings)
 			yaw, pitch, kick, held, stamina = 0, -0.135, 0, false, 1
 			magnify(1)
 			cam.CameraType = Enum.CameraType.Scriptable
-			deadline = os.clock() + 0.78
+			deadline = os.clock() + Rules.readyTime
+			drawOverlay(0)
 			ui.mask.Enabled = false
 			ui.scope.Visible = false
-			sound("Chime")
 			Run:BindToRenderStep("RangeCamera", Enum.RenderPriority.Camera.Value + 2, update)
 		elseif mode == "Home" and saved then
 			Run:UnbindFromRenderStep("RangeCamera")
+			drawOverlay(nil)
 			release()
 			cam.FieldOfView = saved.fov
 			cam.CFrame = saved.cf
