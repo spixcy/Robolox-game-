@@ -1,10 +1,13 @@
 local HUD = {}
 local ink, cloud, aqua, gold, pink = "0d1018", "ffffff", "27eed1", "ffcd44", "ff5f8d"
-local panelBg, rowBg, cardBg = "181c26", "222733", "262d3d"
+local panelBg, rowBg = "1d1e2b", "2c3043"
 local rgb = Color3.fromHex
 local U = UDim2.new
 local Tween = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local drawSprite = require(script.Parent:WaitForChild("Sprites"))
+local buildLens = require(script.Parent:WaitForChild("Lens"))
 
 local function new(kind, parent, props)
 	local obj = Instance.new(kind)
@@ -102,6 +105,101 @@ local function addStudGrid(parent, cols, rows, alpha)
 	return grid
 end
 
+local function pop(target, distance)
+	if GuiService.ReducedMotionEnabled then
+		return
+	end
+	local scale = target:FindFirstChildOfClass("UIScale") or new("UIScale", target, {})
+	scale.Scale = distance
+	Tween:Create(scale, TweenInfo.new(0.32, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
+
+local function popOnShow(target, source)
+	local trigger = source or target
+	trigger:GetPropertyChangedSignal("Visible"):Connect(function()
+		if trigger.Visible then
+			pop(target, 0.77)
+		end
+	end)
+end
+
+-- TweenService supersedes the previous tween on each property. Fast rollover,
+-- touch release and repeated clicks all settle on the same resting pose.
+local function bounce(b, tilt)
+	local scale = new("UIScale", b, {})
+	local hovering, selected, pressed = false, false, false
+	local function animate()
+		local focus = (hovering or selected) and b.Active
+		local reduced = GuiService.ReducedMotionEnabled
+		local size = if pressed then 0.91 elseif focus then (tilt and 1.09 or 1.04) else 1
+		local angle = if pressed then -(tilt or 0) elseif focus then tilt or 0 else 0
+		local info = if pressed or reduced then TweenInfo.new(0.07) else TweenInfo.new(0.29, Enum.EasingStyle.Back)
+		Tween:Create(scale, info, { Scale = reduced and 1 or size }):Play()
+		if tilt then
+			Tween:Create(b, info, { Rotation = reduced and 0 or angle }):Play()
+		end
+	end
+	b.MouseEnter:Connect(function()
+		hovering = true
+		animate()
+	end)
+	b.MouseLeave:Connect(function()
+		hovering, pressed = false, false
+		animate()
+	end)
+	b.SelectionGained:Connect(function()
+		selected = true
+		animate()
+	end)
+	b.SelectionLost:Connect(function()
+		selected, pressed = false, false
+		animate()
+	end)
+	b.InputBegan:Connect(function(input)
+		if
+			b.Active
+			and (
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+				or input.KeyCode == Enum.KeyCode.ButtonA
+			)
+		then
+			pressed = true
+			animate()
+		end
+	end)
+	b.InputEnded:Connect(function(input)
+		if
+			pressed
+			and (
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+				or input.KeyCode == Enum.KeyCode.ButtonA
+			)
+		then
+			pressed = false
+			animate()
+		end
+	end)
+	b.Activated:Connect(function()
+		pressed, hovering = false, false
+		if not GuiService.ReducedMotionEnabled then
+			scale.Scale = 0.9
+		end
+		animate()
+	end)
+	return b
+end
+
+local function sprite(parent, key, name, pos, w, h, decor)
+	local b = drawSprite(parent, key, name, pos, w, h, decor)
+	if not decor then
+		b.AutoButtonColor = false
+		bounce(b, if key == "Shop" then -7 elseif key == "Cog" then 24 else 6)
+	end
+	return b
+end
+
 local function button(p, name, str, x, y, w, h, color, topColor, botColor, textColor)
 	local b = new("TextButton", p, {
 		Name = name,
@@ -122,13 +220,16 @@ local function button(p, name, str, x, y, w, h, color, topColor, botColor, textC
 	end
 	new("UIGradient", b, {
 		Rotation = 90,
-		Color = ColorSequence.new(rgb(topColor or "ffffff"), rgb(botColor or "dcdcdc")),
+		Color = ColorSequence.new(
+			rgb(topColor or cloud):Lerp(rgb(cloud), 0.83),
+			rgb(botColor or "dcdcdc"):Lerp(rgb(cloud), 0.61)
+		),
 	})
 	-- Subtle glossy top highlight strip
 	local gloss = new("Frame", b, {
 		Name = "Gloss",
-		Size = U(1, -10, 0.36, 0),
-		Position = U(0.5, 0, 0.24, 0),
+		Size = U(1, -10, 0.18, 0),
+		Position = U(0.5, 0, 0.17, 0),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 0.78,
@@ -136,21 +237,7 @@ local function button(p, name, str, x, y, w, h, color, topColor, botColor, textC
 		Active = false,
 	})
 	new("UICorner", gloss, { CornerRadius = UDim.new(0, 8) })
-	local scale = new("UIScale", b, {})
-	local function animate(n)
-		Tween:Create(scale, TweenInfo.new(0.11, Enum.EasingStyle.Quad), { Scale = n }):Play()
-	end
-	b.MouseEnter:Connect(function()
-		animate(1.04)
-	end)
-	b.MouseLeave:Connect(function()
-		animate(1)
-	end)
-	b.Activated:Connect(function()
-		scale.Scale = 0.93
-		animate(1)
-	end)
-	return b
+	return bounce(b)
 end
 
 local function preview(parent, hero, x, y, w, h)
@@ -266,7 +353,7 @@ local function makeSlider(row, labelText, initial, barHex, onChanged)
 end
 
 -- Glossy ON/OFF toggle using embedded HudSprites with crisp fallback
-local function makeToggle(row, sprite, labelText, initial, onToggle)
+local function makeToggle(row, labelText, initial, onToggle)
 	local lbl = text(row, "Label", labelText, 0, 0, 320, 34, 18, cloud, true)
 	lbl.AnchorPoint = Vector2.new(0, 0.5)
 	lbl.Position = U(0, 18, 0.5, 0)
@@ -304,7 +391,7 @@ function HUD.build(gui, Rules, spirit)
 	local scaler = new("UIScale", screen, {})
 	local function resize()
 		local size = gui.AbsoluteSize
-		local scale = math.clamp(math.min(size.X / 960, size.Y / 580), 0.36, 1.25)
+		local scale = math.clamp(math.min(size.X / 780, size.Y / 600), 0.3, 1.55)
 		scaler.Scale = scale
 		screen.Size = U(1 / scale, 0, 1 / scale, 0)
 	end
@@ -313,7 +400,6 @@ function HUD.build(gui, Rules, spirit)
 
 	local home = frame(screen, "Home", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), nil, 1)
 	ui.home = home
-	local sprite = require(script.Parent.Sprites)
 	local touch = UIS.TouchEnabled
 
 	local function label(parent, name, value, x, y, w, h, size, color)
@@ -321,66 +407,98 @@ function HUD.build(gui, Rules, spirit)
 		return o
 	end
 
-	-- === BOTTOM-LEFT CURRENCY STACK (matching reference sheet) ===
-	local wallet = frame(home, "Wallet", U(0, touch and 220 or 116, 1, -86), U(0, 212, 0, 142), nil, 1)
+	-- Wallet and quick settings sit above the touch joystick on small screens.
+	local wallet = frame(home, "Wallet", U(0, touch and 231 or 114, 1, -86), U(0, 212, 0, 142), nil, 1)
 	local function stat(key, name, y, color)
-		sprite(wallet, key, key, U(0, 24, 0.5, y), 38, 38, true)
-		local o = label(wallet, name, "0", 0, y, 148, 36, 26, color)
-		o.AnchorPoint = Vector2.new(0, 0.5)
-		o.Position = U(0, 50, 0.5, y)
-		o.TextXAlignment = Enum.TextXAlignment.Left
-		return o
+		local icon = sprite(wallet, key, key, U(0, 24, 0.5, y), 40, 40, true)
+		local value = label(wallet, name, "0", 0, y, 148, 36, 30, color)
+		value.AnchorPoint = Vector2.new(0, 0.5)
+		value.Position = U(0, 51, 0.5, y)
+		value.TextXAlignment = Enum.TextXAlignment.Left
+		value:GetPropertyChangedSignal("Text"):Connect(function()
+			if home.Visible then
+				pop(icon, 1.23)
+			end
+		end)
+		return value
 	end
 	ui.gems = stat("Gem", "Gems", -42, "78dfff")
 	ui.range = stat("Range", "Range", -2, "ff5942")
-	ui.cash = stat("Cash", "Coins", 38, cloud)
-
-	-- Glossy blue Settings cog placed cleanly right next to the Range stat (matching newui/2b21027784bfb742.png)
-	ui.Settings = sprite(home, "Cog", "Settings", U(0, 46, 0, 43), 50, 50)
-
-	ui.rate = label(home, "Rate", "+0/s", 0, 0, 210, 24, 17, "8bff5e")
-	ui.rate.AnchorPoint = Vector2.new(0, 0.5)
-	ui.rate.Position = U(0, touch and 140 or 26, 1, -14)
+	ui.cash = stat("Cash", "Coins", 38, "b7ff40")
+	ui.Settings = sprite(wallet, "Cog", "Settings", U(0, 176, 0.5, -2), 44, 44)
+	ui.rate = label(wallet, "Rate", "+0/s", 0, 72, 210, 24, 17, "8bff5e")
 	ui.rate.TextXAlignment = Enum.TextXAlignment.Left
 
-	-- === BOTTOM-CENTER WEAPON HOTBAR SLOT (matching newui/7be1138d78eb7f2a.png) ===
-	ui.gear = label(home, "Gear", "Scout • Rank 1", 0, 0, 220, 22, 15, cloud)
-	ui.gear.Position = U(0.5, 0, 1, -98)
-	local slotFrame = rounded(frame(home, "WeaponSlot", U(0.5, 0, 1, -50), U(0, 74, 0, 74), "cfd6e2"), 14, ink, 3)
-	new("UIGradient", slotFrame, { Rotation = 90, Color = ColorSequence.new(rgb("ffffff"), rgb("bfc8d8")) })
-	local slotNum = text(slotFrame, "SlotNumber", "1", 0, 0, 20, 18, 14, ink, false)
-	slotNum.Font = Enum.Font.FredokaOne
-	slotNum.AnchorPoint = Vector2.new(0, 0)
-	slotNum.Position = U(0, 6, 0, 3)
-	slotNum.TextXAlignment = Enum.TextXAlignment.Left
-	ui.weapon = sprite(slotFrame, "Weapon", "Weapon", U(0.5, 0, 0.5, 2), 64, 64)
+	ui.gear = label(home, "Gear", "Scout • Rank 1", 0, 0, 200, 22, 16, gold)
+	ui.gear.Position = U(0.5, 0, 1, -96)
+	local slotFrame = rounded(frame(home, "WeaponSlot", U(0.5, 0, 1, -48), U(0, 74, 0, 74), ink, 0.38), 14, ink, 3)
+	ui.weapon = sprite(slotFrame, "Weapon", "Weapon", U(0.5, 0, 0.5, 0), 74, 74)
 
-	-- === TOP-CENTER CONTEXTUAL BANNER ===
-	ui.prompt = frame(home, "Boundary", U(0.5, 0, 0, 38), U(0, 360, 0, 42), nil, 1)
-	local promptText = text(ui.prompt, "Step", "CROSS THE LINE TO SCOPE", 0, 0, 356, 38, 22, gold, true)
-	outlined(promptText, "0a0c12", 3)
+	local goal = frame(home, "Goal", U(0.5, 0, 0, 49), U(0, 520, 0, 78), nil, 1)
+	local title = label(goal, "Title", "CATCH A SPIRIT!", 0, -15, 510, 46, 40, cloud)
+	local step = label(goal, "Step", "Cross the firing line", 0, 20, 510, 30, 22, gold)
+	title:GetPropertyChangedSignal("Text"):Connect(function()
+		pop(goal, 0.84)
+	end)
+	ui.prompt = frame(home, "Boundary", U(0.5, 0, 0, 49), U(0, 520, 0, 78), nil, 1)
+	label(ui.prompt, "Title", "READY, AIM...", 0, -15, 510, 46, 40, cloud)
+	label(ui.prompt, "Step", "Cross the line to scope", 0, 20, 510, 30, 22, gold)
 	ui.prompt.Visible = false
+	ui.prompt:GetPropertyChangedSignal("Visible"):Connect(function()
+		goal.Visible = not ui.prompt.Visible
+	end)
+	popOnShow(ui.prompt)
 
-	-- === LEFT SIDEBAR ICON BUTTONS (matching reference sheet) ===
-	ui.Gear = sprite(home, "Shop", "Gear", U(0, 60, 0.5, -56), 92, 98)
-	ui.Index = sprite(home, "Index", "Index", U(0, 60, 0.5, 52), 92, 98)
+	ui.Gear = sprite(home, "Shop", "Gear", U(0, 62, 0.5, -59), 100, 108)
+	ui.Index = sprite(home, "Index", "Index", U(0, 62, 0.5, 60), 102, 106)
+	local badge = rounded(frame(ui.Gear, "Ready", U(1, -8, 0, 11), U(0, 34, 0, 34), "ff4a52"), 17, ink, 2)
+	label(badge, "Mark", "!", 0, 0, 30, 32, 27, cloud)
+	badge.Visible = false
 
-	-- === RIGHT SIDEBAR ACTION STACK ===
-	ui.Roster = button(home, "Roster", "Inventory", 0, 0, 150, 44, aqua, "6cfcf0", "17b7c4")
-	ui.Roster.Position = U(1, -92, 0.5, -24)
-	local portrait = preview(ui.Roster, spirit(1), 0, -64, 98, 96)
-	portrait.ZIndex = 2
-	ui.capacity = label(home, "Capacity", "0 / 6 spirits", 0, 0, 156, 26, 17, cloud)
-	ui.capacity.Position = U(1, -92, 0.5, 16)
-	ui.Upgrades = button(home, "Upgrades", "Upgrades", 0, 0, 150, 42, gold, "ffe875", "f09f18")
-	ui.Upgrades.Position = U(1, -92, 0.5, 58)
-	ui.Train = button(home, "Train", "Find Training", 0, 0, 150, 42, pink, "ff8cad", "e03667")
-	ui.Train.Position = U(1, -92, 0.5, 108)
+	-- Highlight an affordable upgrade while the home screen is visible.
+	local wobble = Tween:Create(
+		badge,
+		TweenInfo.new(0.37, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Rotation = 13 }
+	)
+	local function alert()
+		wobble:Cancel()
+		badge.Rotation = 0
+		if home.Visible and badge.Visible and not GuiService.ReducedMotionEnabled then
+			badge.Rotation = -13
+			wobble:Play()
+		end
+	end
+	badge:GetPropertyChangedSignal("Visible"):Connect(alert)
+	home:GetPropertyChangedSignal("Visible"):Connect(alert)
 
-	-- === BOTTOM-RIGHT LIVE RANK BADGE ===
-	local rankBadge = rounded(frame(home, "RankBadge", U(1, -92, 1, -34), U(0, 152, 0, 42), "288f3a"), 12, ink, 3)
-	new("UIGradient", rankBadge, { Rotation = 90, Color = ColorSequence.new(rgb("5de34f"), rgb("217a36")) })
-	ui.rankBadgeText = text(rankBadge, "RankLabel", "RANK 1 • 0 PTS", 0, 0, 146, 36, 15, cloud, true)
+	local function shortcut(name, caption, y)
+		local b = new("TextButton", home, {
+			Name = name,
+			Text = "",
+			Size = U(0, 92, 0, 92),
+			Position = U(1, -62, 0.5, y),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = rgb(ink),
+			BackgroundTransparency = 0.47,
+			AutoButtonColor = false,
+		})
+		rounded(b, 19, ink, 3)
+		rounded(frame(b, "Rim", U(0.5, 0, 0.5, 0), U(1, -6, 1, -6), nil, 1), 16, "9fa3b0", 2)
+		local captionLabel = label(b, "Label", caption, 0, 31, 104, 30, 21, cloud)
+		captionLabel.ZIndex = 3
+		return bounce(b, 6)
+	end
+	ui.Roster = shortcut("Roster", "Spirits", -61)
+	preview(ui.Roster, spirit(1), 0, -17, 92, 89)
+	ui.capacity = label(ui.Roster, "Capacity", "0 / 6 spirits", 0, 59, 154, 23, 16, "a6ff64")
+	ui.Upgrades = shortcut("Upgrades", "Upgrades", 65)
+	sprite(ui.Upgrades, "Gem", "Crystal", U(0.5, 0, 0.5, -17), 74, 74, true)
+	ui.Train = button(home, "Train", "Train", 0, 0, 104, 40, pink, "ff8cad", "e03667")
+	ui.Train.Position = U(1, -64, 0.5, 151)
+	ui.rankBadgeText = label(home, "RankLabel", "RANK 1 • 0 PTS", 0, 0, 202, 32, 18, cloud)
+	ui.rankBadgeText.Position = U(1, touch and -215 or -111, 1, -23)
+	ui.rankBadgeText.TextXAlignment = Enum.TextXAlignment.Right
 
 	-- Legacy quick-access stubs kept hidden so older code references never error
 	ui.mute = button(home, "Mute", "SFX ON", 0, 0, 100, 32, cloud)
@@ -464,7 +582,6 @@ function HUD.build(gui, Rules, spirit)
 	-- Top bold header + compact readout
 	local shootBanner = text(scope, "ShootTitle", "SHOOT A SPIRIT!", 0, 0, 420, 38, 30, cloud, true)
 	shootBanner.Position = U(0.5, 0, 0, 28)
-	outlined(shootBanner, "0a0c12", 4)
 	ui.readout = box(scope, "Readout", 0, 0, 344, 44, panelBg, ink, 3)
 	ui.readout.Position = U(0.5, 0, 0, 70)
 	ui.status = text(ui.readout, "Info", "", 0, -9, 336, 20, 15, aqua, true)
@@ -491,7 +608,7 @@ function HUD.build(gui, Rules, spirit)
 	ui.hit.Visible = false
 
 	-- === SHARED MODAL SHELL (matching newui/Gemini_Generated_Image_2b21027784bfb742.png) ===
-	local shade = frame(screen, "Overlay", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), "07090f", 0.42)
+	local shade = frame(screen, "Overlay", U(0.5, 0, 0.5, 0), U(1, 0, 1, 0), "07090f", 1)
 	shade.Visible = false
 	shade.Active = true
 	ui.shade = shade
@@ -499,23 +616,36 @@ function HUD.build(gui, Rules, spirit)
 	local panel = box(shade, "Window", 0, 0, 690, 496, panelBg, ink, 4)
 	panel.ClipsDescendants = false
 	ui.panel = panel
+	popOnShow(panel, shade)
+	local blur = new("BlurEffect", workspace.CurrentCamera, { Name = "StarfallMenu", Size = 0 })
+	gui.Destroying:Connect(function()
+		blur:Destroy()
+	end)
+	shade:GetPropertyChangedSignal("Visible"):Connect(function()
+		Tween:Create(blur, TweenInfo.new(0.17), { Size = shade.Visible and 13 or 0 }):Play()
+	end)
 
 	-- Colored header bar inside top of modal
-	local header = frame(panel, "HeaderBar", U(0.5, 0, 0, 32), U(1, -8, 0, 56), "b83be8")
+	local header = frame(panel, "HeaderBar", U(0.5, 0, 0, 32), U(1, -8, 0, 56), cloud)
 	rounded(header, 13, ink, 2.5)
 	ui.headerBar = header
 	ui.headerGrad = new("UIGradient", header, {
 		Rotation = 90,
 		Color = ColorSequence.new(rgb("e466ff"), rgb("9026d8")),
 	})
-	addStudGrid(header, 14, 2, 0.88)
-	ui.heading = text(header, "Header", "SETTINGS", 0, 0, 520, 44, 27, cloud, true)
+	local stripes = frame(header, "Stripes", U(0.5, 0, 0.5, 0), U(1, -28, 1, -1), nil, 1)
+	stripes.ClipsDescendants = true
+	for i = 1, 6 do
+		local stripe = frame(stripes, "Shine", U(0.48, i * 39, 0.5, 0), U(0, 19, 0, 108), cloud, 0.86)
+		stripe.Rotation = 27
+	end
+	ui.heading = text(header, "Header", "SETTINGS", 0, 0, 520, 44, 32, cloud, true)
 	ui.heading.AnchorPoint = Vector2.new(0, 0.5)
 	ui.heading.Position = U(0, 22, 0.5, 0)
 	ui.heading.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- Chunky orange close button from HudSprites
-	ui.close = sprite(header, "Close", "Close", U(1, -34, 0.5, 0), 48, 46)
+	ui.close = sprite(header, "Close", "Close", U(1, -34, 0.5, 0), 56, 53)
 
 	-- === SETTINGS BODY (live controls) ===
 	local settingsBody = new("ScrollingFrame", panel, {
@@ -571,83 +701,116 @@ function HUD.build(gui, Rules, spirit)
 	ui.settingsControls.sensitivity = makeSlider(settingsRow(3), "Aim Speed", 0.38, "2be5d2", function(v)
 		emitSetting("sensitivity", 0.5 + v * 1.3)
 	end)
-	ui.settingsControls.perfMode = makeToggle(settingsRow(4), sprite, "Performance Mode", false, function(v)
+	ui.settingsControls.perfMode = makeToggle(settingsRow(4), "Performance Mode", false, function(v)
 		emitSetting("perfMode", v)
 	end)
-	ui.settingsControls.showOthers = makeToggle(
-		settingsRow(5),
-		sprite,
-		"Show other gardens’ spirits",
-		true,
-		function(v)
-			emitSetting("showOthers", v)
-		end
-	)
-	ui.settingsControls.showMine = makeToggle(settingsRow(6), sprite, "Show my spirits", true, function(v)
+	ui.settingsControls.showOthers = makeToggle(settingsRow(5), "Show other gardens’ spirits", true, function(v)
+		emitSetting("showOthers", v)
+	end)
+	ui.settingsControls.showMine = makeToggle(settingsRow(6), "Show my spirits", true, function(v)
 		emitSetting("showMine", v)
 	end)
-	ui.settingsControls.trainingAnim = makeToggle(settingsRow(8), sprite, "Training camera and flash", true, function(v)
+	ui.settingsControls.trainingAnim = makeToggle(settingsRow(8), "Training camera and flash", true, function(v)
 		emitSetting("trainingAnim", v)
 	end)
 
 	-- === ROSTER / INVENTORY / INDEX / UPGRADES BODY ===
 	ui.roster = frame(panel, "Collection", U(0.5, 0, 0.5, 28), U(1, -24, 1, -72), nil, 1)
+	local function collectible(parent, name, x, y, w, h, color)
+		local card = box(parent, name, x, y, w, h, cloud, ink, 3)
+		new(
+			"UIGradient",
+			card,
+			{
+				Rotation = 90,
+				Color = ColorSequence.new(rgb(color):Lerp(rgb(cloud), 0.38), rgb(color):Lerp(rgb("312669"), 0.23)),
+			}
+		)
+		rounded(frame(card, "Rim", U(0.5, 0, 0.5, 0), U(1, -4, 1, -4), nil, 1), 14, cloud, 1.8)
+		return card
+	end
 	for id, h in Rules.heroes do
 		local col = (id - 1) % 4
 		local row = math.floor((id - 1) / 4)
-		local card = rounded(
-			frame(ui.roster, h[1], U(0.5, col * 162 - 243, 0.5, row * 166 - 108), U(0, 152, 0, 154), cardBg),
-			14,
-			"3b465e",
-			2.5
-		)
+		local card = collectible(ui.roster, h[1], col * 162 - 243, row * 166 - 108, 152, 154, Rules.colors[id])
 		local port = preview(card, spirit(id), 0, -34, 92, 82)
-		local name = text(card, "Hero", h[1], 0, 16, 144, 24, 15, cloud, true)
+		local name = text(card, "Hero", h[1], 0, 16, 144, 24, 18, cloud, true)
 		local slot = button(card, "Equip", "", 0, 48, 134, 34, aqua, "6cfcf0", "17b7c4")
-		slot.TextSize = 13
+		slot.TextSize = 15
 		ui.cards[id] = { name = name, port = port, slot = slot, card = card }
 	end
 	ui.best = button(ui.roster, "Best", "Auto • equip best", 0, 174, 290, 46, gold, "ffe875", "f09f18")
-	ui.summary = text(ui.roster, "Summary", "", 0, 174, 630, 36, 17, aqua, true)
+	ui.summary = text(ui.roster, "Summary", "", 0, 174, 630, 36, 21, cloud, true)
 
 	-- === GEAR SHOP BODY ===
 	ui.shop = frame(panel, "Equipment", U(0.5, 0, 0.5, 28), U(1, -24, 1, -72), nil, 1)
+	local tiers = {}
+	local areas = { "Meadow", "Canal", "Summit + Citadel" }
+	local walletPill = box(header, "Balance", 0, 0, 148, 37, panelBg, ink, 2)
+	walletPill.Position = U(1, -148, 0.5, 0)
+	sprite(walletPill, "Cash", "Cash", U(0, 22, 0.5, 0), 36, 36, true)
+	local balance = label(walletPill, "Balance", "$0", 16, 0, 106, 32, 21, "baff4d")
+	ui.shop:GetPropertyChangedSignal("Visible"):Connect(function()
+		walletPill.Visible = ui.shop.Visible
+	end)
 	for i, name in Rules.gear do
-		local row = rounded(
-			frame(ui.shop, "Tier" .. i, U(0.5, 0, 0.5, -124 + (i - 1) * 98), U(0, 588, 0, 86), cardBg),
-			14,
-			"3b465e",
-			2.5
-		)
-		addStudGrid(row, 14, 2, 0.95)
-		text(row, "Name", "0" .. i .. "   " .. name, -180, -4, 200, 36, 24, ({ aqua, pink, gold })[i], true)
-		text(
-			row,
-			"Area",
-			({ "Meadow   /   34–71", "Canal   /   88–142", "Summit   /   165–229" })[i],
-			96,
-			-14,
-			300,
-			26,
-			17,
-			cloud,
-			true
-		)
-		text(
-			row,
-			"Perk",
-			i .. "× catch coins    •    " .. (Rules.cost[i - 1] or 0) .. " coins",
-			96,
-			15,
-			300,
-			24,
-			14,
-			aqua,
-			false
-		)
+		local card = collectible(ui.shop, "Tier" .. i, (i - 2) * 218, -41, 204, 276, ({ aqua, pink, gold })[i])
+		local state = box(card, "Status", 0, -129, 148, 33, rowBg, ink, 2)
+		local status = label(state, "Text", "", 0, 0, 140, 32, 18, cloud)
+		label(card, "Name", name, 0, -89, 180, 37, 31, cloud)
+		local lens = buildLens(nil, CFrame.Angles(0, math.rad(-15), math.rad(17)), i)
+		local port = preview(card, lens, 0, -19, 190, 103)
+		port.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(0.3, 0.45, 5.45), Vector3.new(0.3, 0, 0))
+		label(card, "Area", areas[i], 0, 41, 192, 25, 20, cloud)
+		local near = Rules.depth[(i - 1) * 4 + 1]
+		local far = Rules.depth[if i == #Rules.gear then #Rules.depth else i * 4]
+		label(card, "Range", near .. "–" .. far .. " studs", 0, 66, 192, 24, 17, gold)
+		local perk = rounded(frame(card, "Perk", U(0.5, 0, 0.5, 104), U(0, 178, 0, 42), ink, 0.36), 11)
+		sprite(perk, "Cash", "Cash", U(0, 22, 0.5, 0), 33, 33, true)
+		label(perk, "Bonus", i .. "× catch coins", 18, 0, 134, 28, 18, cloud)
+		tiers[i] = status
 	end
-	text(ui.shop, "Hint", "Train range and upgrade gear to unlock rarer spirits.", 0, 126, 580, 26, 16, cloud, true)
-	ui.buy = button(ui.shop, "Upgrade", "", 0, 174, 340, 48, gold, "ffe875", "f09f18")
+	local hintText = label(ui.shop, "Hint", "", 0, 125, 620, 26, 19, cloud)
+	ui.buy = button(ui.shop, "Upgrade", "", 0, 174, 354, 50, "97fa40", "bdff75", "5cca18")
+	ui.buy.TextSize = 23
+
+	function ui.updateProgress(data)
+		blur.Enabled = not data.perfMode
+		local level = data.level
+		local cost = Rules.cost[level]
+		local ready = cost ~= nil and data.cash >= cost
+		badge.Visible = ready
+		balance.Text = ui.cash.Text
+		for i, status in tiers do
+			status.Text = if i == level then "Equipped" elseif i < level then "Owned" else "$" .. Rules.cost[i - 1]
+			status.Parent.BackgroundColor3 =
+				rgb(if i == level then "77e01d" elseif i == level + 1 then "fa9333" else rowBg)
+		end
+		ui.buy.Active = cost ~= nil
+		ui.buy.BackgroundColor3 = rgb(if ready then "97fa40" elseif cost then gold else "969cb5")
+		if cost then
+			hintText.Text = if ready
+				then "Ready to equip " .. Rules.gear[level + 1] .. "!"
+				else "Earn $" .. (cost - data.cash) .. " more to unlock " .. Rules.gear[level + 1]
+		else
+			hintText.Text = "Nova equipped   •   Triple coins on every catch"
+		end
+		if ready then
+			title.Text = "UPGRADE YOUR GEAR!"
+			step.Text = "Open Shop to equip " .. Rules.gear[level + 1]
+		elseif data.shots == 0 then
+			title.Text, step.Text = "CATCH A SPIRIT!", "Cross the firing line"
+		elseif data.range < Rules.depth[(level - 1) * 4 + 1] then
+			title.Text = "BOOST YOUR RANGE!"
+			step.Text = "Step into the red training ring"
+		elseif cost then
+			title.Text = "UNLOCK " .. string.upper(Rules.gear[level + 1]) .. "!"
+			step.Text = "Catch spirits to earn $" .. (cost - data.cash) .. " more"
+		else
+			goal.Visible = false
+			title.Text, step.Text = "", ""
+		end
+	end
 
 	-- === REWARD BURST ===
 	local halo = frame(screen, "Radiance", U(0.5, 0, 0.5, 0), U(0, 10, 0, 10), nil, 1)
@@ -660,6 +823,7 @@ function HUD.build(gui, Rules, spirit)
 	local reward = box(screen, "Reward", 0, 0, 336, 372, panelBg, gold, 4)
 	reward.Visible = false
 	ui.reward = reward
+	popOnShow(reward)
 	ui.rank = text(reward, "Label", "◆   SPIRIT CAUGHT   ◆", 0, -150, 314, 30, 19, gold, true)
 	ui.winner = text(reward, "Result", "", 0, 82, 314, 39, 25, cloud, true)
 	ui.prize = text(reward, "Value", "", 0, 120, 314, 28, 16, aqua, true)
@@ -680,10 +844,11 @@ function HUD.build(gui, Rules, spirit)
 
 	-- === TOAST NOTIFICATION ===
 	ui.toast = box(screen, "Tip", 0, 0, 380, 46, panelBg, aqua, 3)
-	ui.toast.Position = U(0.5, 0, 0.78, 0)
+	ui.toast.Position = U(0.5, 0, 0.72, 0)
 	ui.message = text(ui.toast, "Message", "", 0, 0, 364, 40, 17, gold, true)
 	ui.message.TextWrapped = true
 	ui.toast.Visible = false
+	popOnShow(ui.toast)
 
 	return ui
 end
