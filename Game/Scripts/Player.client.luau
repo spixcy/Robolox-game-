@@ -22,7 +22,8 @@ limit.Anchored = true
 limit.CanCollide = false
 limit.CanTouch = false
 limit.CanQuery = false
-limit.Size = Vector3.new(53, 0.16, 0.7)
+limit.Size = Vector3.new(2 * Rules.biomes.wallX, 0.16, 0.7)
+limit.CastShadow = false
 limit.Color = Color3.fromHex("ff5067")
 limit.Material = Enum.Material.Neon
 limit.Transparency = 0.15
@@ -56,7 +57,7 @@ local HEADER_THEMES = {
 	Settings = { "SETTINGS", "e466ff", "9026d8" },
 	Gear = { "STARCASTER SHOP", "ff6c96", "d1295c" },
 	Roster = { "INVENTORY", "2cebd2", "109db3" },
-	Index = { "SPIRIT INDEX", "49a8ff", "1f62d8" },
+	Index = { "CHARACTER INDEX", "49a8ff", "1f62d8" },
 	Upgrades = { "GARDEN UPGRADES", "ffda4b", "e28812" },
 }
 
@@ -161,18 +162,6 @@ local function refresh()
 		elseif data.capacity < 8 then "Grow garden • " .. (data.capacity - 5) * 3 .. " gems"
 		else "Garden at full capacity"
 	ui.summary.Visible = mode == "Index"
-	local found = 0
-	for _, n in data.counts do
-		if n > 0 then
-			found += 1
-		end
-	end
-	ui.summary.Text = found
-		.. " / 8 discovered   •   "
-		.. data.shots
-		.. " catches   •   "
-		.. data.attempts
-		.. " shots"
 	limit.Position = Vector3.new(0, 0.18, -data.range)
 	ui.cash.Text = "$" .. formatNumber(data.cash)
 	ui.rate.Text = "+" .. formatNumber(Rules.rate(data)) .. "/s"
@@ -189,14 +178,26 @@ local function refresh()
 		.. " TO RANK "
 		.. (rank + 1)
 	ui.gear.Text = Rules.gear[data.level] .. "  •  Rank " .. rank
-	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " spirits"
-	ui.status.Text = string.upper(Rules.gear[data.level]) .. "   /   " .. data.range .. " STUDS"
+	ui.capacity.Text = #data.slots .. " / " .. data.capacity .. " on display"
 	ui.buy.Text = Rules.cost[data.level] and "Upgrade • " .. Rules.cost[data.level] .. " coins"
 		or "All gear unlocked"
 	ui.updateProgress(data)
+	local found, total, visible = 0, 0, 0
 	for id, c in ui.cards do
 		local count = data.counts[id]
 		local unlocked = count > 0
+		-- Retired spirits remain usable without making the active index impossible to finish.
+		c.card.Visible = c.active or unlocked
+		if not c.card.Visible then
+			continue
+		end
+		visible += 1
+		if c.active then
+			total += 1
+			if unlocked then
+				found += 1
+			end
+		end
 		c.port.ImageColor3 = Color3.fromHex(unlocked and "ffffff" or "131732")
 		c.name.Text = unlocked and Rules.heroes[id][1] .. " ×" .. count or "???"
 		local equipped = table.find(data.slots, id)
@@ -207,21 +208,27 @@ local function refresh()
 		c.slot.Active = mode ~= "Index" and unlocked
 		if mode == "Index" then
 			c.slot.BackgroundColor3 = Color3.fromHex(Rules.colors[id])
-			c.slot.Text = Rules.ranks[id]
+			c.slot.Text = if not c.active then "Legacy" elseif unlocked then Rules.ranks[id] else Rules.heroes[id][6]
 		elseif mode == "Upgrades" and unlocked then
 			c.name.Text = Rules.heroes[id][1] .. " Lv " .. (data.levels[id] + 1)
 			c.slot.Text = "Lv Up  " .. (data.levels[id] + 1) * 40
 		end
 	end
+	ui.updateCollection(visible)
+	ui.summary.Text = found
+		.. " / "
+		.. total
+		.. " discovered   •   "
+		.. data.shots
+		.. " catches   •   "
+		.. data.attempts
+		.. " shots"
 end
 
 local function setMode(nextMode)
 	if mode == "Placement" then
 		finishPlacement()
 	elseif mode == "Training" and training then
-		training.connection:Disconnect()
-		cam.CameraType = training.cameraType
-		cam.FieldOfView = training.fov
 		if not training.ended and nextMode == "Home" then
 			R.Action:FireServer("LeaveTraining")
 		end
@@ -292,6 +299,9 @@ modeChanged = require(R.Scope)(
 	end,
 	function()
 		return data and data.sensitivity or 1
+	end,
+	function()
+		return data and data.range or Rules.biomes.startRange
 	end
 )
 
@@ -347,7 +357,7 @@ ui.Train.Activated:Connect(function()
 	R.Action:FireServer("Train")
 end)
 
-local function startTraining(circle, point, index)
+local function startTraining(index)
 	if mode == "Scope" or mode == "Reward" or mode == "Training" then
 		return
 	end
@@ -357,38 +367,8 @@ local function startTraining(circle, point, index)
 		return
 	end
 	setMode("Training")
-	local session = {
-		cameraType = cam.CameraType,
-		fov = cam.FieldOfView,
-		station = station,
-	}
-	training = session
-	local target = CFrame.lookAt(circle + Vector3.new(-5.1, 6.65, 9.8), point + Vector3.yAxis * 0.46)
-	local start = cam.CFrame
-	if (start.Position - circle).Magnitude > 25 then
-		start = CFrame.lookAt(circle + Vector3.new(-7, 12, 16), point)
-	end
-	cam.CameraType = Enum.CameraType.Scriptable
-	cam.Focus = CFrame.new(point)
-	local elapsed = 0
-	session.connection = game:GetService("RunService").PreRender:Connect(function(dt)
-		if not station.Parent then
-			setMode("Home")
-			return
-		end
-		if elapsed < 0.42 then
-			elapsed += dt
-			local blend = 1 - (1 - math.min(elapsed / 0.42, 1)) ^ 3
-			cam.CFrame = start:Lerp(target, blend)
-			cam.FieldOfView = session.fov + (56 - session.fov) * blend
-		end
-		if elapsed >= 0.42 then
-			local useAnim = not data or data.trainingAnim ~= false
-			local age = math.max(0, workspace:GetServerTimeNow() - (station:GetAttribute("ShotTime") or 0))
-			local kick = if useAnim and age < 0.36 then math.sin(age * 20) * math.exp(-age * 10) else 0
-			cam.CFrame = target * CFrame.Angles(0.018 * kick, 0, 0) * CFrame.new(0, 0, 0.32 * kick)
-		end
-	end)
+	-- Keep Roblox's follow camera and movement controls active during auto-fire.
+	training = { station = station }
 end
 
 local function showPoints(station)
@@ -483,7 +463,7 @@ R.Menu.OnClientEvent:Connect(function(name, shooter, point, index)
 		p.Parent = workspace
 		game:GetService("Debris"):AddItem(p, 0.17)
 	elseif name == "Training" then
-		startTraining(shooter, point, index)
+		startTraining(index)
 	elseif name == "TrainingEnd" then
 		if training then
 			training.ended = true
@@ -520,7 +500,7 @@ R.State.OnClientEvent:Connect(function(snapshot, msg, id, amount, size)
 			.. "   /   "
 			.. (data.counts[id] == 1 and "DISCOVERED" or "DUPLICATE")
 		ui.rank.TextColor3 = Color3.fromHex(Rules.colors[id])
-		ui.variant.Text = string.upper(Rules.sizes[size]) .. "    +1 GEM"
+		ui.variant.Text = string.upper(Rules.sizes[size]) .. "  •  " .. Rules.heroes[id][6] .. "  •  +1 GEM"
 		ui.winner.Text = Rules.heroes[id][1] .. "   ×" .. data.counts[id]
 		ui.prize.Text = "+" .. amount .. " coins   •   +" .. Rules.earn(data, id) .. "/s on display"
 		port.Rotation = -12
@@ -534,12 +514,13 @@ R.State.OnClientEvent:Connect(function(snapshot, msg, id, amount, size)
 			:Create(port, TweenInfo.new(0.42, Enum.EasingStyle.Back), { Rotation = 0 })
 			:Play()
 		burst(ui.reward)
-		if id > 4 then
+		if (Rules.heroes[id][8] or id) > 4 then
 			burst(ui.reward)
 		end
 	elseif msg then
 		if mode == "Placement" and msg == "Spirit placed" then
 			setMode("Home")
+			msg = "Character placed"
 		end
 		message(msg)
 	end

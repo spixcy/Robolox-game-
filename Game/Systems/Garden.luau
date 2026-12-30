@@ -17,6 +17,7 @@ local function ownedLot(player, p)
 	if lot and lot:GetAttribute("OwnerId") == player.UserId then
 		return lot
 	end
+	return nil
 end
 
 local function clear(p, id, point)
@@ -52,6 +53,7 @@ local function ground(p, id, point, start)
 	if #workspace:GetPartBoundsInBox(path + up * 3.42, box, obstacles) == 0 then
 		return finish
 	end
+	return nil
 end
 
 local function pose(unit, bounce)
@@ -118,6 +120,7 @@ local function restore(p, id)
 			return spawnUnit(p, id, point, random:NextNumber(-0.65, 0.65))
 		end
 	end
+	return nil
 end
 
 function Garden.refresh(player, p)
@@ -163,11 +166,11 @@ function Garden.place(player, p, arg)
 	end
 	local data, id = p.data, arg.id
 	if not data.counts[id] or data.counts[id] < 1 then
-		return "Catch this spirit first"
+		return "Catch this character first"
 	end
 	local equipped = table.find(data.slots, id)
 	if not equipped and #data.slots >= data.capacity then
-		return "Remove a spirit or expand your garden"
+		return "Remove a character or expand your garden"
 	end
 	local point = ground(p, id, arg.position)
 	if not point then

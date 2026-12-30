@@ -94,7 +94,7 @@ local function letterbox(parent)
 	end
 end
 
-return function(ui, player, getMode, setMode, sound, settings)
+return function(ui, player, getMode, setMode, sound, settings, getRange)
 	local cam = workspace.CurrentCamera
 	local zoom, yaw, pitch, kick, held, stamina, stick = 1, 0, -0.135, 0, false, 1, Vector2.zero
 	local saved, deadline, last, focused = nil, 0, 0, true
@@ -137,11 +137,19 @@ return function(ui, player, getMode, setMode, sound, settings)
 		return scoped() and os.clock() > deadline and available()
 	end
 	local function magnify(i)
-		zoom = math.clamp(i, 1, 3)
+		zoom = math.clamp(i, 1, Rules.maxZoom)
 		ui.zoom.Text = "Zoom " .. zoom .. "×"
 		if ui.zoomThumb then
-			local pct = (zoom - 1) / 2
+			local pct = (zoom - 1) / (Rules.maxZoom - 1)
 			ui.zoomThumb.Position = UDim2.fromScale(0.5, 1 - pct)
+		end
+	end
+	local zoomDrag
+	local function dragZoom(y)
+		local target = ui.zoomTarget
+		if live() and target.AbsoluteSize.Y > 0 then
+			local fraction = 1 - (y - target.AbsolutePosition.Y) / target.AbsoluteSize.Y
+			magnify(1 + math.round(fraction * (Rules.maxZoom - 1)))
 		end
 	end
 	local function move(dx, dy)
@@ -149,7 +157,7 @@ return function(ui, player, getMode, setMode, sound, settings)
 			return
 		end
 		local speed = 0.00245 * (cam.FieldOfView / 44) * settings()
-		yaw = math.clamp(yaw - dx * speed, -0.6, 0.6)
+		yaw = math.clamp(yaw - dx * speed, -Rules.maxYaw, Rules.maxYaw)
 		pitch = math.clamp(pitch - dy * speed, -0.45, 0.12)
 	end
 	local function release()
@@ -177,8 +185,9 @@ return function(ui, player, getMode, setMode, sound, settings)
 			ui.zoomBar.Visible = true
 		end
 		ui.quit.Visible = true
-		ui.readout.Help.Text = (desktop and not UIS.TouchEnabled)
+		ui.readout.Help.Text = desktop
 				and "LMB Fire   •   Wheel Zoom   •   Shift Steady   •   Q Leave"
+			or UIS.PreferredInput == Enum.PreferredInput.Gamepad and "R2 Fire   •   L1/R1 Zoom   •   L3 Steady   •   B Leave"
 			or "Drag to aim   •   Tap Fire   •   Use slider to zoom"
 		if available() and desktop then
 			UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
@@ -215,12 +224,14 @@ return function(ui, player, getMode, setMode, sound, settings)
 			held = false
 		end
 		kick *= math.exp(-12 * dt)
-		local sway = steady and 0 or math.sin(now * 2) * 0.0016
-		cam.FieldOfView += (({ 44, 26, 15 })[zoom] - cam.FieldOfView) * (1 - math.exp(-18 * dt))
+		local sway = steady and 0 or math.sin(now * 2) * 0.0016 * math.min(1, Rules.zoomFov[zoom] / 15)
+		cam.FieldOfView += (Rules.zoomFov[zoom] - cam.FieldOfView) * (1 - math.exp(-18 * dt))
 		cam.CFrame = CFrame.new(Rules.origin) * CFrame.fromOrientation(pitch + sway + kick, yaw, 0)
-		cam.Focus = cam.CFrame * CFrame.new(0, 0, -80)
-		local id = Rules.trace(cam.CFrame.LookVector, workspace:GetServerTimeNow(), {}, 1)
+		local id = Rules.trace(cam.CFrame.LookVector, workspace:GetServerTimeNow(), Rules.captured)
+		local focus = id and Rules.depth[id] or math.min(Rules.biomes.maxRange, 80 * 44 / cam.FieldOfView)
+		cam.Focus = cam.CFrame * CFrame.new(0, 0, -focus)
 		local status = now - last < 0.72 and "RELOADING"
+			or id and Rules.depth[id] > getRange() and "OUT OF RANGE"
 			or steady and ("STEADY  " .. math.ceil(stamina * 100) .. "%")
 			or "READY"
 		ui.telemetry.Text = zoom
@@ -230,6 +241,7 @@ return function(ui, player, getMode, setMode, sound, settings)
 			.. status
 	end
 	local function modeChanged(mode)
+		zoomDrag = nil
 		if mode == "Scope" and not saved then
 			saved = {
 				fov = cam.FieldOfView,
@@ -297,7 +309,7 @@ return function(ui, player, getMode, setMode, sound, settings)
 	end
 	local function toggleZoom()
 		if live() then
-			magnify(zoom % 3 + 1)
+			magnify(zoom % Rules.maxZoom + 1)
 		end
 	end
 	ui.quit.Activated:Connect(leave)
@@ -311,20 +323,30 @@ return function(ui, player, getMode, setMode, sound, settings)
 	ui.fire.Activated:Connect(shoot)
 	ui.dismiss.Activated:Connect(advance)
 	ui.zoom.Activated:Connect(toggleZoom)
-	if ui.zoomUp then
-		ui.zoomUp.Activated:Connect(function()
-			if live() then
-				magnify(zoom + 1)
-			end
-		end)
+	ui.zoomTarget.InputBegan:Connect(function(input)
+		local kind = input.UserInputType
+		if live() and (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1) then
+			zoomDrag = input
+			dragZoom(input.Position.Y)
+		end
+	end)
+	UIS.InputEnded:Connect(function(input)
+		if input == zoomDrag then
+			zoomDrag = nil
+		end
+	end)
+	local function zoomIn()
+		if live() then
+			magnify(zoom + 1)
+		end
 	end
-	if ui.zoomDown then
-		ui.zoomDown.Activated:Connect(function()
-			if live() then
-				magnify(zoom - 1)
-			end
-		end)
+	local function zoomOut()
+		if live() then
+			magnify(zoom - 1)
+		end
 	end
+	ui.zoomUp.Activated:Connect(zoomIn)
+	ui.zoomDown.Activated:Connect(zoomOut)
 	ui.tap.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 and not UIS.TouchEnabled then
 			shoot()
@@ -351,10 +373,12 @@ return function(ui, player, getMode, setMode, sound, settings)
 	action("Leave", { K.Q, K.ButtonB }, leave)
 	local function precision()
 		if live() then
-			magnify(zoom == 3 and 1 or 3)
+			magnify(zoom == Rules.maxZoom and 1 or Rules.maxZoom)
 		end
 	end
 	action("Precision", { K.ButtonL2 }, precision)
+	action("ZoomIn", { K.ButtonR1 }, zoomIn)
+	action("ZoomOut", { K.ButtonL1 }, zoomOut)
 	ui.tap.MouseButton2Down:Connect(precision)
 	action("Trigger", { K.ButtonR2 }, shoot)
 	action("Continue", { K.ButtonA, K.Return }, advance)
@@ -364,7 +388,16 @@ return function(ui, player, getMode, setMode, sound, settings)
 		held = false
 	end)
 	UIS.InputChanged:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.MouseWheel and live() then
+		if
+			i == zoomDrag
+			or (
+				zoomDrag
+				and zoomDrag.UserInputType == Enum.UserInputType.MouseButton1
+				and i.UserInputType == Enum.UserInputType.MouseMovement
+			)
+		then
+			dragZoom(i.Position.Y)
+		elseif i.UserInputType == Enum.UserInputType.MouseWheel and live() then
 			magnify(zoom + math.sign(i.Position.Z))
 		elseif i.KeyCode == K.Thumbstick2 then
 			stick = Vector2.new(i.Position.X, i.Position.Y)
@@ -372,7 +405,12 @@ return function(ui, player, getMode, setMode, sound, settings)
 			move(i.Delta.X * 1.5, i.Delta.Y * 1.5)
 		end
 	end)
+	-- A fresh touch can resume a suspended viewport before WindowFocused fires.
+	UIS.TouchStarted:Connect(function()
+		focused = true
+	end)
 	UIS.WindowFocusReleased:Connect(function()
+		zoomDrag = nil
 		focused = false
 		held = false
 		release()

@@ -21,6 +21,9 @@
         "Rules": {
           "$path": "Game/Modules/Rules.luau"
         },
+        "Biomes": {
+          "$path": "Game/Modules/Biomes.luau"
+        },
         "Spirit": {
           "$path": "Assets/Characters/Spirit.luau"
         },

@@ -254,7 +254,9 @@ local function preview(parent, hero, x, y, w, h)
 	local cam =
 		new("Camera", v, { CFrame = CFrame.lookAt(Vector3.new(2, 2, -12), Vector3.new(0, 0.85, 0)), FieldOfView = 34 })
 	v.CurrentCamera = cam
-	hero.Parent = v
+	if hero then
+		hero.Parent = v
+	end
 	return v
 end
 
@@ -433,7 +435,7 @@ function HUD.build(gui, Rules, spirit)
 	ui.weapon = sprite(slotFrame, "Weapon", "Weapon", U(0.5, 0, 0.5, 0), 74, 74)
 
 	local goal = frame(home, "Goal", U(0.5, 0, 0, 49), U(0, 520, 0, 78), nil, 1)
-	local title = label(goal, "Title", "CATCH A SPIRIT!", 0, -15, 510, 46, 40, cloud)
+	local title = label(goal, "Title", "CATCH A HEROINE!", 0, -15, 510, 46, 40, cloud)
 	local step = label(goal, "Step", "Cross the firing line", 0, 20, 510, 30, 22, gold)
 	title:GetPropertyChangedSignal("Text"):Connect(function()
 		pop(goal, 0.84)
@@ -517,9 +519,9 @@ function HUD.build(gui, Rules, spirit)
 		captionLabel.ZIndex = 3
 		return bounce(b, 6)
 	end
-	ui.Roster = shortcut("Roster", "Spirits", -61)
-	preview(ui.Roster, spirit(1), 0, -17, 92, 89)
-	ui.capacity = label(ui.Roster, "Capacity", "0 / 6 spirits", 0, 59, 154, 23, 16, "a6ff64")
+	ui.Roster = shortcut("Roster", "Roster", -61)
+	preview(ui.Roster, spirit(Rules.biomes[1].roster[1]), 0, -17, 92, 89)
+	ui.capacity = label(ui.Roster, "Capacity", "0 / 6 on display", 0, 59, 154, 23, 16, "a6ff64")
 	ui.Upgrades = shortcut("Upgrades", "Upgrades", 65)
 	sprite(ui.Upgrades, "Gem", "Crystal", U(0.5, 0, 0.5, -17), 74, 74, true)
 	ui.Train = button(home, "Train", "Train", 0, 0, 104, 40, pink, "ff8cad", "e03667")
@@ -618,7 +620,7 @@ function HUD.build(gui, Rules, spirit)
 	ui.tap = new("TextButton", mask, { Name = "Sight", BackgroundTransparency = 1, Text = "", Size = U(1, 0, 1, 0) })
 
 	-- Top bold header + compact readout
-	local shootBanner = text(scope, "ShootTitle", "SHOOT A SPIRIT!", 0, 0, 420, 38, 30, cloud, true)
+	local shootBanner = text(scope, "ShootTitle", "CATCH A HEROINE!", 0, 0, 420, 38, 30, cloud, true)
 	shootBanner.Position = U(0.5, 0, 0, 28)
 	ui.readout = box(scope, "Readout", 0, 0, 344, 44, panelBg, ink, 3)
 	ui.readout.Position = U(0.5, 0, 0, 70)
@@ -631,7 +633,21 @@ function HUD.build(gui, Rules, spirit)
 	ui.zoomUp = sprite(zoomBar, "Up", "ZoomUp", U(0.5, 0, 0, 28), 54, 54)
 	local track = rounded(frame(zoomBar, "Track", U(0.5, 0, 0.5, 0), U(0, 16, 0, 148), "e63946"), 8, ink, 3)
 	new("UIGradient", track, { Rotation = 90, Color = ColorSequence.new(rgb("ff6b5a"), rgb("c92030")) })
+	for stepIndex = 1, Rules.maxZoom - 2 do
+		frame(track, "Stop", U(0.5, 0, stepIndex / (Rules.maxZoom - 1), 0), U(0, 10, 0, 3), cloud, 0.2)
+	end
 	ui.zoomThumb = sprite(track, "Marker", "ZoomThumb", U(0.5, 0, 1, 0), 34, 34, true)
+	-- The full width catches a thumb drag without changing the visual slider.
+	ui.zoomTarget = new("TextButton", zoomBar, {
+		Name = "ZoomTarget",
+		BackgroundTransparency = 1,
+		Text = "",
+		Active = true,
+		Selectable = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = track.Position,
+		Size = U(0, 68, 0, track.Size.Y.Offset),
+	})
 	ui.zoomDown = sprite(zoomBar, "Down", "ZoomDown", U(0.5, 0, 1, -28), 54, 54)
 	ui.zoom = button(scope, "Zoom", "Zoom 1×", 0, 0, 96, 32, aqua, "6cfcf0", "17b7c4")
 	ui.zoom.Position = U(0, 56, 0.5, 160)
@@ -639,9 +655,9 @@ function HUD.build(gui, Rules, spirit)
 	ui.quit = sprite(scope, "Leave", "Exit", U(0, 92, 1, -44), 144, 56)
 	ui.fire = sprite(scope, "Fire", "Fire", U(1, -108, 0.5, 42), 162, 162)
 
-	ui.feedback = box(scope, "Telemetry", 0, 0, 290, 40, panelBg, ink, 3)
+	ui.feedback = box(scope, "Telemetry", 0, 0, 320, 40, panelBg, ink, 3)
 	ui.feedback.Position = U(0.5, 0, 1, -36)
-	ui.telemetry = text(ui.feedback, "Readout", "", 0, 0, 282, 34, 16, aqua, true)
+	ui.telemetry = text(ui.feedback, "Readout", "", 0, 0, 312, 34, 16, aqua, true)
 	ui.hit = text(glass, "Hit", "×", 0, 0, 56, 56, 46, gold, true)
 	ui.hit.Visible = false
 
@@ -742,13 +758,13 @@ function HUD.build(gui, Rules, spirit)
 	ui.settingsControls.perfMode = makeToggle(settingsRow(4), "Performance Mode", false, function(v)
 		emitSetting("perfMode", v)
 	end)
-	ui.settingsControls.showOthers = makeToggle(settingsRow(5), "Show other gardens’ spirits", true, function(v)
+	ui.settingsControls.showOthers = makeToggle(settingsRow(5), "Show other garden displays", true, function(v)
 		emitSetting("showOthers", v)
 	end)
-	ui.settingsControls.showMine = makeToggle(settingsRow(6), "Show my spirits", true, function(v)
+	ui.settingsControls.showMine = makeToggle(settingsRow(6), "Show my garden display", true, function(v)
 		emitSetting("showMine", v)
 	end)
-	ui.settingsControls.trainingAnim = makeToggle(settingsRow(8), "Training camera and flash", true, function(v)
+	ui.settingsControls.trainingAnim = makeToggle(settingsRow(8), "Training hit effects", true, function(v)
 		emitSetting("trainingAnim", v)
 	end)
 
@@ -763,15 +779,68 @@ function HUD.build(gui, Rules, spirit)
 		rounded(frame(card, "Rim", U(0.5, 0, 0.5, 0), U(1, -4, 1, -4), nil, 1), 14, cloud, 1.8)
 		return card
 	end
-	for id, h in Rules.heroes do
-		local col = (id - 1) % 4
-		local row = math.floor((id - 1) / 4)
-		local card = collectible(ui.roster, h[1], col * 162 - 243, row * 166 - 108, 152, 154, Rules.colors[id])
-		local port = preview(card, spirit(id), 0, -34, 92, 82)
+	local grid = new("ScrollingFrame", ui.roster, {
+		Name = "Characters",
+		Position = U(0.5, 0, 0.5, -30),
+		Size = U(1, 0, 0, 336),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = rgb(aqua),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		CanvasSize = UDim2.fromOffset(0, 0),
+	}) :: ScrollingFrame
+	new("UIPadding", grid, { PaddingTop = UDim.new(0, 7) })
+	new("UIGridLayout", grid, {
+		CellSize = UDim2.fromOffset(152, 154),
+		CellPadding = UDim2.fromOffset(10, 12),
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirectionMaxCells = 4,
+	})
+	-- Only build 3D previews as their rows scroll into view. The collection
+	-- shares the same portrait instances across inventory, index and upgrades.
+	local function loadPortraits()
+		if not shade.Visible or not ui.roster.Visible then
+			return
+		end
+		local top = grid.AbsolutePosition.Y
+		local bottom = top + grid.AbsoluteSize.Y
+		for id, c in ui.cards do
+			if c.card.Visible and not c.loaded then
+				local y = c.card.AbsolutePosition.Y
+				if y <= bottom and y + c.card.AbsoluteSize.Y >= top then
+					spirit(id).Parent = c.port
+					c.loaded = true
+				end
+			end
+		end
+	end
+	grid:GetPropertyChangedSignal("CanvasPosition"):Connect(loadPortraits)
+	function ui.updateCollection(visible)
+		grid.CanvasSize = UDim2.fromOffset(0, math.ceil(visible / 4) * 166 + 4)
+		if shade.Visible and ui.roster.Visible then
+			task.defer(loadPortraits)
+		end
+	end
+	local order = {}
+	local sequence = 0
+	for _, biome in ipairs(Rules.biomes) do
+		for _, id in ipairs(biome.roster) do
+			sequence += 1
+			order[id] = sequence
+		end
+	end
+	for id, h in ipairs(Rules.heroes) do
+		local card = collectible(grid, h[1], 0, 0, 152, 154, Rules.colors[id])
+		card.LayoutOrder = order[id] or sequence + id
+		card.Visible = order[id] ~= nil
+		local port = preview(card, nil, 0, -34, 92, 82)
 		local name = text(card, "Hero", h[1], 0, 16, 144, 24, 18, cloud, true)
 		local slot = button(card, "Equip", "", 0, 48, 134, 34, aqua, "6cfcf0", "17b7c4")
-		slot.TextSize = 15
-		ui.cards[id] = { name = name, port = port, slot = slot, card = card }
+		slot.TextSize = 14
+		ui.cards[id] = { name = name, port = port, slot = slot, card = card, active = order[id] ~= nil }
 	end
 	ui.best = button(ui.roster, "Best", "Auto • equip best", 0, 174, 290, 46, gold, "ffe875", "f09f18")
 	ui.summary = text(ui.roster, "Summary", "", 0, 174, 630, 36, 21, cloud, true)
@@ -779,7 +848,6 @@ function HUD.build(gui, Rules, spirit)
 	-- === GEAR SHOP BODY ===
 	ui.shop = frame(panel, "Equipment", U(0.5, 0, 0.5, 28), U(1, -24, 1, -72), nil, 1)
 	local tiers = {}
-	local areas = { "Meadow", "Canal", "Summit + Citadel" }
 	local walletPill = box(header, "Balance", 0, 0, 148, 37, panelBg, ink, 2)
 	walletPill.Position = U(1, -148, 0.5, 0)
 	sprite(walletPill, "Cash", "Cash", U(0, 22, 0.5, 0), 36, 36, true)
@@ -795,10 +863,8 @@ function HUD.build(gui, Rules, spirit)
 		local lens = buildLens(nil, CFrame.Angles(0, math.rad(-15), math.rad(17)), i)
 		local port = preview(card, lens, 0, -19, 190, 103)
 		port.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(0.3, 0.45, 5.45), Vector3.new(0.3, 0, 0))
-		label(card, "Area", areas[i], 0, 41, 192, 25, 20, cloud)
-		local near = Rules.depth[(i - 1) * 4 + 1]
-		local far = Rules.depth[if i == #Rules.gear then #Rules.depth else i * 4]
-		label(card, "Range", near .. "–" .. far .. " studs", 0, 66, 192, 24, 17, gold)
+		label(card, "Area", "All biomes", 0, 41, 192, 25, 20, cloud)
+		label(card, "Range", "Train to extend range", 0, 66, 192, 24, 17, gold)
 		local perk = rounded(frame(card, "Perk", U(0.5, 0, 0.5, 104), U(0, 178, 0, 42), ink, 0.36), 11)
 		sprite(perk, "Cash", "Cash", U(0, 22, 0.5, 0), 33, 33, true)
 		label(perk, "Bonus", i .. "× catch coins", 18, 0, 134, 28, 18, cloud)
@@ -829,17 +895,39 @@ function HUD.build(gui, Rules, spirit)
 		else
 			hintText.Text = "Nova equipped   •   Triple coins on every catch"
 		end
-		if ready then
+		local nextBiome
+		local reachable = 0
+		for i, biome in ipairs(Rules.biomes) do
+			if data.range < biome.depths[1] then
+				nextBiome = biome
+				break
+			end
+			reachable = i
+		end
+		ui.status.Text = string.format(
+			"%s   /   %d STUDS   /   %d OF %d BIOMES",
+			string.upper(Rules.gear[level]),
+			data.range,
+			reachable,
+			#Rules.biomes
+		)
+		title.TextSize = if nextBiome and data.shots > 0 then 32 else 40
+		if data.shots == 0 then
+			title.Text, step.Text = "CATCH A HEROINE!", "Cross the firing line"
+		elseif nextBiome then
+			local hits = math.ceil((nextBiome.depths[1] - data.range) / Rules.biomes.rangeStep)
+			title.Text = "REACH " .. string.upper(nextBiome.name)
+			local range = math.min(Rules.biomes.maxRange, data.range + hits * Rules.biomes.rangeStep)
+			step.Text = "Train for " .. hits .. (hits == 1 and " hit" or " hits") .. " to reach " .. range .. " studs"
+		elseif data.range < Rules.depth[#Rules.depth] then
+			title.Text = "BOOST YOUR RANGE!"
+			step.Text = "Train to reach the final lane at " .. Rules.depth[#Rules.depth] .. " studs"
+		elseif ready then
 			title.Text = "UPGRADE YOUR GEAR!"
 			step.Text = "Open Shop to equip " .. Rules.gear[level + 1]
-		elseif data.shots == 0 then
-			title.Text, step.Text = "CATCH A SPIRIT!", "Cross the firing line"
-		elseif data.range < Rules.depth[(level - 1) * 4 + 1] then
-			title.Text = "BOOST YOUR RANGE!"
-			step.Text = "Step into the red training ring"
 		elseif cost then
 			title.Text = "UNLOCK " .. string.upper(Rules.gear[level + 1]) .. "!"
-			step.Text = "Catch spirits to earn $" .. (cost - data.cash) .. " more"
+			step.Text = "Catch heroines to earn $" .. (cost - data.cash) .. " more"
 		else
 			goal.Visible = false
 			title.Text, step.Text = "", ""
@@ -858,7 +946,7 @@ function HUD.build(gui, Rules, spirit)
 	reward.Visible = false
 	ui.reward = reward
 	popOnShow(reward)
-	ui.rank = text(reward, "Label", "◆   SPIRIT CAUGHT   ◆", 0, -150, 314, 30, 19, gold, true)
+	ui.rank = text(reward, "Label", "◆   HEROINE CAUGHT   ◆", 0, -150, 314, 30, 19, gold, true)
 	ui.winner = text(reward, "Result", "", 0, 82, 314, 39, 25, cloud, true)
 	ui.prize = text(reward, "Value", "", 0, 120, 314, 28, 16, aqua, true)
 	text(reward, "Hint", "Tap to continue", 0, 154, 310, 24, 14, "cfd8ea", false)

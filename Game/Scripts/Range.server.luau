@@ -9,7 +9,8 @@ local Training = require(script.Parent.Training)
 local lens = require(R.Lens)
 local world = workspace.Starfall
 local plots = world.Gardens
-local profiles, owners, respawns = {}, {}, {}
+local profiles, owners = {}, {}
+local claimedAt = {}
 local function send(player, message, hero, coins, size)
 	local p = profiles[player]
 	R.State:FireClient(player, p.data, message, hero, coins, size)
@@ -118,7 +119,9 @@ local function equip(player)
 			if upper then
 				local target = Instance.new("Attachment")
 				target.Name = "Grip" .. side
-				target.Position = if side == "Right" then Vector3.new(-0.68, -0.53, 0) else Vector3.new(0, -0.1, -0.38)
+				target.Position = if side == "Right"
+					then Vector3.new(-0.68, -0.53, 0)
+					else Vector3.new(0, -0.1, -0.38)
 				target.Parent = if side == "Right" then gun.Grip.Part1 else gun.Bolt
 				local control = Instance.new("IKControl")
 				control.Name = target.Name
@@ -135,7 +138,12 @@ local function equip(player)
 		draw(gun, profiles[player].anchor ~= nil)
 		return
 	end
-	lens(char, torso.CFrame * CFrame.new(0, 0, 0.94) * CFrame.Angles(0, 0, 0.8), profiles[player].data.level, torso)
+	lens(
+		char,
+		torso.CFrame * CFrame.new(0, 0, 0.94) * CFrame.Angles(0, 0, 0.8),
+		profiles[player].data.level,
+		torso
+	)
 end
 local function join(player)
 	if profiles[player] then
@@ -222,7 +230,13 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 		if previous ~= p.training then
 			local station = p.training
 			if station then
-				R.Menu:FireClient(player, "Training", station.circle.Position, station.target.Position, station.id)
+				R.Menu:FireClient(
+					player,
+					"Training",
+					station.circle.Position,
+					station.target.Position,
+					station.id
+				)
 			else
 				R.Menu:FireClient(player, "TrainingEnd")
 			end
@@ -304,30 +318,20 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 		end
 		p.fire = os.clock() + 0.65
 		local now = workspace:GetServerTimeNow()
-		if type(stamp) ~= "number" or not (stamp >= now - 0.5 and stamp <= now + 0.1) then
+		local shotTime = Rules.shotTime(stamp, now, player:GetNetworkPing())
+		if not shotTime then
 			return
 		end
 		kick(player)
-		local rewind = math.min(0.2, player:GetNetworkPing() + 0.07)
-		local id = Rules.trace(arg, math.clamp(stamp, now - rewind, now), respawns, data.level)
 		data.attempts = (data.attempts or 0) + 1
-		if not id then
-			send(player, "Missed • aim at a spirit")
+		local lane, hit = Rules.claim(arg, shotTime, Rules.captured, data.range, claimedAt, now)
+		if not lane then
+			send(player, hit)
 			return
 		end
-		if Rules.depth[id] > data.range then
-			send(player, "Out of range • train to reach " .. Rules.depth[id])
-			return
-		end
-		local required = math.min(3, math.ceil(id / 4))
-		if required > data.level then
-			send(player, "Upgrade to " .. Rules.gear[required] .. " gear")
-			return
-		end
-		respawns[id] = now + 3 + Rules.hero(id) * 1.45
-		R:SetAttribute("Return" .. id, respawns[id])
-		R.Menu:FireAllClients("Trail", player, Rules.position(id, now))
-		local hero, coins, size = Progress.catch(data, id, math.random())
+		R:SetAttribute("Caught" .. lane, hit.crossing)
+		R.Menu:FireAllClients("Trail", player, hit.position)
+		local hero, coins, size = Progress.catch(data, lane, math.random(), hit.hero)
 		plot(player)
 		send(player, "Capture", hero, coins, size)
 	elseif action == "Buy" then
@@ -376,7 +380,7 @@ R.Action.OnServerEvent:Connect(function(player, action, arg, stamp)
 		Rules.best(data)
 		data.auto = true
 		plot(player)
-		send(player, "Best spirits auto-equipped")
+		send(player, "Best characters auto-equipped")
 	end
 end)
 while task.wait(1) do

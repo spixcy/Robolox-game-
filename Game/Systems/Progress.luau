@@ -1,17 +1,18 @@
 local Rules = require(game.ReplicatedStorage.Starfall.Rules)
-local Progress = {}
+-- Older servers must not load a garden containing IDs beyond their own roster.
+local Progress = { schema = 3 }
 function Progress.new()
 	return {
-		schema = 1,
+		schema = Progress.schema,
 		cash = 0,
 		gems = 0,
 		level = 1,
-		range = 76,
+		range = Rules.biomes.startRange,
 		trainingPoints = 0,
 		capacity = 6,
-		counts = table.create(8, 0),
-		sizes = table.create(8, 1),
-		levels = table.create(8, 0),
+		counts = table.create(#Rules.heroes, 0),
+		sizes = table.create(#Rules.heroes, 1),
+		levels = table.create(#Rules.heroes, 0),
 		attempts = 0,
 		muted = false,
 		sensitivity = 1,
@@ -27,10 +28,22 @@ function Progress.new()
 		auto = true,
 	}
 end
+
+-- ProfileStore reconciles string keys only. Extend the numeric arrays in place,
+-- preserving the IDs referenced by existing slots and saved garden positions.
+function Progress.migrate(p)
+	for id in ipairs(Rules.heroes) do
+		p.counts[id] = p.counts[id] or 0
+		p.sizes[id] = p.sizes[id] or 1
+		p.levels[id] = p.levels[id] or 0
+	end
+	p.schema = Progress.schema
+end
+
 function Progress.train(p)
 	local before = Rules.trainingRank(p.trainingPoints)
 	p.trainingPoints += Rules.pointsPerHit
-	p.range = math.min(236, p.range + 20)
+	p.range = math.min(Rules.biomes.maxRange, p.range + Rules.biomes.rangeStep)
 	local rank = Rules.trainingRank(p.trainingPoints)
 	if rank > before then
 		return "RANK UP  •  " .. rank
@@ -51,7 +64,7 @@ function Progress.buy(p)
 end
 function Progress.slot(p, id)
 	if type(id) ~= "number" or not p.counts[id] or p.counts[id] == 0 then
-		return "Catch this spirit first"
+		return "Catch this character first"
 	end
 	local i = table.find(p.slots, id)
 	if i then
@@ -59,7 +72,7 @@ function Progress.slot(p, id)
 	elseif #p.slots < p.capacity then
 		table.insert(p.slots, id)
 	else
-		return "Remove a spirit to make room"
+		return "Remove a character to make room"
 	end
 	p.auto = false
 	return "Garden updated"
@@ -81,7 +94,7 @@ function Progress.expand(p)
 end
 function Progress.upgrade(p, id)
 	if type(id) ~= "number" or not p.counts[id] or p.counts[id] == 0 then
-		return "Catch this spirit first"
+		return "Catch this character first"
 	end
 	local price = 40 * (p.levels[id] + 1)
 	if p.cash < price then
@@ -92,11 +105,10 @@ function Progress.upgrade(p, id)
 	if p.auto then
 		Rules.best(p)
 	end
-	return "Spirit upgraded"
+	return Rules.heroes[id][1] .. " upgraded"
 end
-function Progress.catch(p, id, roll)
-	local hero = Rules.hero(id)
-	local reward = math.floor(Rules.depth[id] / 3) * p.level
+function Progress.catch(p, lane, roll, hero)
+	local reward = math.floor(Rules.depth[lane] / 3) * p.level
 	local size = if not roll or roll > 0.24 then 1 elseif roll > 0.06 then 2 elseif roll > 0.01 then 3 else 4
 	p.sizes[hero] = math.max(p.sizes[hero], size)
 	p.gems += 1

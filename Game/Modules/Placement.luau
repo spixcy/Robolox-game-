@@ -36,7 +36,7 @@ local function reason(view)
 			if other:IsA("Model") and other:GetAttribute("SpiritId") ~= view.id then
 				local delta = other:GetPivot().Position - point
 				if delta.X ^ 2 + delta.Z ^ 2 < 49 then
-					return "Leave space for the other spirits"
+					return "Leave space for the other characters"
 				end
 			end
 		end
@@ -66,7 +66,7 @@ return function(ui, setMode, message)
 		end
 		local warning = reason(view)
 		local color = warning and blocked or clear
-		ui.hint.Text = warning or "Tap the grass to position your spirit"
+		ui.hint.Text = warning or "Tap the grass to place your character"
 		ui.hint.TextColor3 = color
 		ui.confirm.BackgroundColor3 = color
 		view.outline.OutlineColor = color
@@ -130,7 +130,7 @@ return function(ui, setMode, message)
 		end
 		local equipped = table.find(data.slots, id) ~= nil
 		if not equipped and #data.slots >= data.capacity then
-			message("Garden full • remove a spirit first")
+			message("Garden full • remove a character first")
 			return
 		end
 		setMode("Placement")

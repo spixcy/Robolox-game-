@@ -10,7 +10,7 @@ local sample = progress.new()
 for _ = 1, 100 do
 	progress.train(sample)
 end
-assert(sample.trainingPoints == 2000 and sample.range == 236, "Points must continue beyond range cap")
+assert(sample.trainingPoints == 2000 and sample.range == 516, "Points must continue beyond range cap")
 local ok, err = pcall(function()
 	for i = 1, 4 do
 		local lot = g["Lot" .. i]
